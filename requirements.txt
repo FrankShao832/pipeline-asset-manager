@@ -1,0 +1,25 @@
+# =============================================================================
+# Asset Manager - Core Dependencies
+# =============================================================================
+
+# Core
+pydantic>=2.0.0
+pydantic-settings>=2.0.0
+
+# Database
+sqlalchemy>=2.0.0
+alembic>=1.12.0
+psycopg2-binary>=2.9.0
+
+# UI
+pyside6>=6.5.0
+
+# Utils
+pyyaml>=6.0
+structlog>=23.0.0
+python-dotenv>=1.0.0
+
+# Optional (DCC specific - installed separately with DCC applications)
+# hou-python-api  # Houdini 内置
+# maya-api        # Maya 内置
+# nuke-python-api # Nuke 内置

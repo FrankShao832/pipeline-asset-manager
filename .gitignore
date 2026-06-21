@@ -1,0 +1,338 @@
+# =============================================================================
+# Asset Manager - Python/VFX Project .gitignore
+# Based on VFX Pipeline Best Practices
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Python - Core
+# -----------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# PEP 314
+*.py.pdb
+
+# PyInstaller
+*.manifest
+*.spec
+
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
+cover/
+
+# Translations
+*.mo
+*.pot
+
+# Django stuff (unlikely but just in case)
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+
+# Flask stuff
+instance/
+.webassets-cache
+
+# Scrapy stuff
+.scrapy
+
+# PyBuilder
+target/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# IPython
+profile_default/
+ipython_config.py
+
+# pyenv
+.python-version
+
+# pipenv
+Pipfile.lock
+
+# poetry
+poetry.lock
+
+# pdm
+.pdm.toml
+.pdm-python
+__pypackages__/
+
+# PEP 582
+__pypackages__/
+
+# Celery stuff
+celerybeat-schedule
+celerybeat.pid
+
+# SageMath files
+*.sage.py
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+.venv*
+
+# Spyder project settings
+.spyderproject
+.spyproject
+
+# Rope project settings
+.ropeproject
+
+# mkdocs
+site/
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Pyre type checker
+.pyre/
+
+# Ruff
+.ruff_cache/
+
+# -----------------------------------------------------------------------------
+# IDE / Editor - Common
+# -----------------------------------------------------------------------------
+# VS Code
+.vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# JetBrains (PyCharm, etc.)
+.idea/
+*.iws
+*.iml
+*.ipr
+.atlassian.bitbucket.json
+
+# Sublime Text
+*.sublime-*
+
+# Atom
+.atom/
+.atom/*
+
+# Visual Studio
+.vs/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Emacs
+*~
+.\#*
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# -----------------------------------------------------------------------------
+# Database - PostgreSQL / Alembic
+# -----------------------------------------------------------------------------
+# Don't commit database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Alembic - keep migration version files, only exclude cache
+src/asset_manager/dal/migrations/versions/__pycache__/
+
+# Local database connection files
+*.pgpass
+pg_service.conf
+
+# -----------------------------------------------------------------------------
+# VFX / DCC - Specific
+# -----------------------------------------------------------------------------
+# Houdini
+*.hip
+*.hipnc
+*.hiplock
+*.hipinfo
+*.dsicache
+.cache/
+hsfsave
+
+# Maya
+*.ma
+*.mb
+*.asd
+*.autosave
+*.mayaSwatches/
+maya_swatches/
+*.mbcache
+*.mlt
+
+# Nuke
+*.nk
+*.nknc
+*.nkpl
+nk_temp/
+nuketemp/
+
+# Blender
+*.blend
+*.blend1
+*.blend2
+*.blend3
+*.bak
+
+# General 3D Cache
+*.abc
+*.usd
+*.usda
+*.usdc
+*.usdz
+*.vdb
+*.vol
+*.fga
+*.sim
+*.sc
+
+# Alembic Cache
+*.ac
+*.AIC
+
+# Point Cloud
+*.ply
+*.las
+*.laz
+
+# -----------------------------------------------------------------------------
+# Asset / Render Output
+# -----------------------------------------------------------------------------
+# Render outputs (never commit rendered frames)
+output/
+outputs/
+renders/
+render/
+playblasts/
+playblasts/**
+/render_*
+
+# Published assets
+publish/
+published/
+library/
+/studio_asset/
+
+# Thumbnails (auto-generated)
+thumbnail/
+thumbnails/
+*.thumb.png
+*.thumb.jpg
+
+# Proxy files
+proxy/
+proxies/
+*_proxy.*
+*_low.*
+*_proxy.mov
+
+# -----------------------------------------------------------------------------
+# Config - Sensitive
+# -----------------------------------------------------------------------------
+# Environment files with secrets
+config/local.yaml
+config/local.json
+config/secrets.yaml
+
+# PostgreSQL connection config
+config/database.yaml
+config/database.json
+
+# Studio-specific overrides
+config/studio_*
+config/pipeline_*
+
+# -----------------------------------------------------------------------------
+# Logs
+# -----------------------------------------------------------------------------
+*.log
+logs/
+*.log.*
+
+# structlog
+logs/*.json
+
+# -----------------------------------------------------------------------------
+# Build / Distribution
+# -----------------------------------------------------------------------------
+build/
+dist/
+*.egg-info/
+*.whl
+pip-wheel-metadata/
+share/python-wheels/
+
+# -----------------------------------------------------------------------------
+# Scripts - Generated (keep source)
+# -----------------------------------------------------------------------------
+scripts/output/
+scripts/gen_*.py
+generated/
+
+# -----------------------------------------------------------------------------
+# Temporary / Working files
+# -----------------------------------------------------------------------------
+tmp/
+temp/
+temp_*
+_temp/
+*.tmp
+*.bak
+*.swp
+*.swo
+desktop.ini
+
+# Shotgun / RV
+.rv/
+*.rv
+
+# Deadline (RenderFarm)
+deadline/
+
+# -----------------------------------------------------------------------------
+# CI/CD
+# -----------------------------------------------------------------------------
+.gitlab-ci-local/
+
+# -----------------------------------------------------------------------------
+# Documentation Build
+# -----------------------------------------------------------------------------
+docs/.doctrees/
+docs/_build/
