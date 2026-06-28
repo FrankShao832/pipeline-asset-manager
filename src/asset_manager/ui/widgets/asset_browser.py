@@ -1,0 +1,349 @@
+"""Asset Browser — sortable table of published assets with search.
+
+Layout:
+
+    ┌───────────────────────────────────────────────────┐
+    │  🔍 [search assets...]                            │
+    ├──────┬──────────┬───────┬────────┬────────┬──────┤
+    │ Dept │ Name     │ Ver   │ Status │ Date   │ Who  │  ← clickable headers
+    ├──────┼──────────┼───────┼────────┼────────┼──────┤
+    │ comp │ city_... │ v003  │ Pub    │ 06-20  │ frank│
+    │ fx   │ city_... │ v002  │ Pub    │ 06-21  │ chal │
+    │ ...                                                    │
+    └──────┴──────────┴───────┴────────┴────────┴──────┘
+"""
+
+from __future__ import annotations
+
+from asset_manager.ui.qt_compat import QtWidgets, QtCore, Qt
+from asset_manager.ui.mock_data import (
+    MockAssetService,
+    AssetSummary,
+    STATUS_LABELS,
+)
+from asset_manager.ui.styles.theme import Color, FontSize, Styles
+from asset_manager.ui.widgets.user_info import UserInfoBar
+
+
+# ──────────────────────────────────────────────────────────────
+# Sortable table widget
+# ──────────────────────────────────────────────────────────────
+
+
+class _ClickableHeader(QtWidgets.QWidget):
+    """A single clickable column header with sort arrow indicator."""
+
+    clicked = QtCore.Signal(str)  # column key
+
+    HEADER_NAMES = {
+        "department": "Dept",
+        "publisher": "Who",
+        "published_date": "Date",
+        "status": "Status",
+        "name": "Name",
+        "version": "Version",
+    }
+
+    def __init__(self, col_key: str, parent=None):
+        super().__init__(parent)
+        self.col_key = col_key
+        self._ascending = True
+
+        self.setFixedHeight(26)
+        self._build_ui()
+
+    def _build_ui(self):
+        layout = QtWidgets.QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 4, 0)
+
+        # Transparent background to inherit parent's panel color
+        self.setStyleSheet(
+            f"_ClickableHeader {{ background: transparent; }}"
+        )
+
+        label_text = self.HEADER_NAMES.get(self.col_key, self.col_key)
+        self.label = QtWidgets.QLabel(label_text)
+        self.label.setStyleSheet(Styles.table_header())
+        self.arrow = QtWidgets.QLabel("  ▲")
+        self.arrow.setStyleSheet(
+            f"background: transparent; color: {Color.TEXT_MUTED};"
+        )
+        self.arrow.setVisible(False)
+
+        layout.addWidget(self.label)
+        layout.addStretch()
+        layout.addWidget(self.arrow)
+
+    def set_active(self, active: bool, ascending: bool):
+        """Show/hide sort arrow and set direction."""
+        self.arrow.setVisible(active)
+        self.arrow.setText("  ▲" if ascending else "  ▼")
+        self._ascending = ascending
+
+    def mousePressEvent(self, event):
+        """Toggle sort on click."""
+        self._ascending = not self._ascending
+        self.clicked.emit(self.col_key)
+
+
+class AssetBrowserWidget(QtWidgets.QWidget):
+    """Left panel top: search + sortable asset table."""
+
+    asset_selected = QtCore.Signal(AssetSummary)  # emitted when user clicks an asset
+
+    def __init__(self, service: MockAssetService | None = None,
+                 user_info_bar: UserInfoBar | None = None, parent=None):
+        super().__init__(parent)
+        self._service = service or MockAssetService()
+        self._user_info_bar = user_info_bar
+        self._assets: list[AssetSummary] = []
+        self._sort_col: str = "department"
+        self._sort_asc: bool = True
+
+        self._build_ui()
+
+    def _build_ui(self):
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(0, 8, 4, 8)
+        layout.setSpacing(8)
+
+        # ── Search row: user info (left) + spacer + search (right) ──
+
+        search_row = QtWidgets.QHBoxLayout()
+        search_row.setContentsMargins(0, 0, 0, 0)
+        search_row.setSpacing(8)
+
+        if self._user_info_bar:
+            search_row.addWidget(self._user_info_bar)
+
+        search_row.addStretch(3)
+        self.search_input = QtWidgets.QLineEdit()
+        self.search_input.setPlaceholderText("Search assets...")
+        self.search_input.setClearButtonEnabled(True)
+        self.search_input.setStyleSheet(Styles.search_field())
+        search_row.addWidget(self.search_input, stretch=1)
+
+        layout.addLayout(search_row)
+
+        # ── Table area (dark panel: header + separator + scroll) ──
+
+        table_area = QtWidgets.QWidget()
+        table_area.setObjectName("assetTableArea")
+        table_area.setStyleSheet(
+            f"QWidget#assetTableArea {{ background-color: {Color.PANEL}; }}"
+        )
+        table_layout = QtWidgets.QVBoxLayout(table_area)
+        table_layout.setContentsMargins(0, 0, 0, 0)
+        table_layout.setSpacing(0)
+
+        # Table header row
+        header_row = QtWidgets.QHBoxLayout()
+        header_row.setSpacing(0)
+        header_row.setContentsMargins(20, 0, 0, 0)
+
+        self._headers: dict[str, _ClickableHeader] = {}
+        col_widths = {
+            "department": 81,
+            "publisher": 94,
+            "published_date": 111,
+            "status": 111,
+            "name": 234,
+            "version": 120,
+        }
+        for col_key in ["department", "publisher", "published_date",
+                         "status", "name", "version"]:
+            h = _ClickableHeader(col_key)
+            h.setFixedWidth(col_widths.get(col_key, 80))
+            h.clicked.connect(self._on_header_clicked)
+            self._headers[col_key] = h
+            header_row.addWidget(h)
+
+        # Push headers to the left — absorb extra space
+        header_row.addStretch()
+
+        table_layout.addLayout(header_row)
+
+        # Separator
+        sep = QtWidgets.QFrame()
+        sep.setFrameShape(QtWidgets.QFrame.HLine)
+        sep.setStyleSheet(Styles.h_divider())
+        table_layout.addWidget(sep)
+
+        # Table body (scrollable asset rows)
+        self.scroll = QtWidgets.QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scroll.setStyleSheet(
+            f"QScrollArea {{ background-color: {Color.PANEL}; border: none; border-radius: 0; }}"
+            f"QScrollArea > QWidget {{ background-color: {Color.PANEL}; }}"
+            f"QScrollArea > QWidget > QWidget {{ background-color: {Color.PANEL}; }}"
+        )
+
+        self.container = QtWidgets.QWidget()
+        self.container.setObjectName("assetContainer")
+        self.container.setStyleSheet(
+            f"QWidget#assetContainer {{ background-color: {Color.PANEL}; }}"
+        )
+        self.rows_layout = QtWidgets.QVBoxLayout(self.container)
+        self.rows_layout.setContentsMargins(0, 0, 0, 0)
+        self.rows_layout.setSpacing(1)
+        self.rows_layout.addStretch()
+
+        self.scroll.setWidget(self.container)
+        table_layout.addWidget(self.scroll, stretch=1)
+
+        layout.addWidget(table_area, stretch=1)
+
+        # ── Connect search ───────────────────────────────────
+
+        self.search_input.textChanged.connect(self._on_search)
+
+    # ── Data population ──────────────────────────────────────
+
+    def set_assets(self, assets: list[AssetSummary]):
+        """Load and display assets."""
+        self._assets = list(assets)
+        self._sort_and_refresh()
+        # Reset search
+        self.search_input.blockSignals(True)
+        self.search_input.clear()
+        self.search_input.blockSignals(False)
+
+    def _rebuild_rows(self, assets: list[AssetSummary]):
+        """Clear and rebuild the asset row list."""
+        self._clear_rows()
+
+        self._row_widgets = []
+        for asset in assets:
+            row = _AssetRow(asset)
+            row.clicked.connect(self._on_row_clicked)
+            self.rows_layout.insertWidget(self.rows_layout.count() - 1, row)
+            self._row_widgets.append(row)
+
+    def _clear_rows(self):
+        if hasattr(self, "_row_widgets"):
+            for w in self._row_widgets:
+                self.rows_layout.removeWidget(w)
+                w.deleteLater()
+        self._row_widgets = []
+
+    # ── Sorting ──────────────────────────────────────────────
+
+    def _on_header_clicked(self, col_key: str):
+        """Handle header click — toggle sort."""
+        is_same = col_key == self._sort_col
+        self._sort_col = col_key
+        if is_same:
+            self._sort_asc = not self._sort_asc
+        else:
+            self._sort_asc = True
+
+        self._update_header_indicators()
+        self._sort_and_refresh()
+
+    def _update_header_indicators(self):
+        for key, h in self._headers.items():
+            h.set_active(key == self._sort_col,
+                         self._sort_asc if key == self._sort_col else True)
+
+    def _sort_and_refresh(self):
+        """Sort current assets and rebuild rows."""
+        query = self.search_input.text().strip()
+        if query:
+            q = query.lower()
+            filtered = [a for a in self._assets
+                        if q in a.name.lower() or q in a.department.lower()]
+        else:
+            filtered = list(self._assets)
+
+        sorted_assets = self._service.sort_assets(
+            filtered, self._sort_col, reverse=not self._sort_asc
+        )
+        self._rebuild_rows(sorted_assets)
+
+    # ── Search ───────────────────────────────────────────────
+
+    def _on_search(self, text: str):
+        """Filter rows as user types."""
+        self._sort_and_refresh()
+
+    # ── Selection ────────────────────────────────────────────
+
+    def _on_row_clicked(self, asset: AssetSummary):
+        """Emit selection and update row highlights."""
+        for w in getattr(self, "_row_widgets", []):
+            w.set_selected(w._asset is asset)
+        self.asset_selected.emit(asset)
+
+
+# ──────────────────────────────────────────────────────────────
+# Single asset row
+# ──────────────────────────────────────────────────────────────
+
+
+class _AssetRow(QtWidgets.QFrame):
+    """A single row in the asset table."""
+
+    clicked = QtCore.Signal(AssetSummary)
+
+    def __init__(self, asset: AssetSummary, parent=None):
+        super().__init__(parent)
+        self._asset = asset
+        self.setFixedHeight(24)
+        self._build_ui(asset)
+
+    def _build_ui(self, asset: AssetSummary):
+        layout = QtWidgets.QHBoxLayout(self)
+        layout.setContentsMargins(20, 0, 4, 0)
+        layout.setSpacing(0)
+
+        # Give the item its own stylesheet to override app-level QWidget bg
+        self.setStyleSheet(Styles.table_row())
+
+        col_widths = {
+            "department": 81,
+            "publisher": 94,
+            "published_date": 111,
+            "status": 111,
+            "name": 234,
+            "version": 120,
+        }
+
+        cells = [
+            asset.department,
+            asset.publisher,
+            asset.published_date,
+            STATUS_LABELS.get(asset.status, asset.status),
+            asset.name,
+            asset.version,
+        ]
+        keys = ["department", "publisher", "published_date",
+                "status", "name", "version"]
+
+        for i, (cell_text, key) in enumerate(zip(cells, keys)):
+            label = QtWidgets.QLabel(str(cell_text))
+            label.setFixedWidth(col_widths.get(key, 80))
+            # Status column gets a coloured label
+            if key == "status":
+                st = asset.status
+                colour = Color.status_color(st)
+                label.setStyleSheet(
+                    f"background: transparent; color: {colour}; "
+                    f"font-weight: 600;"
+                )
+            else:
+                label.setStyleSheet(
+                    f"background: transparent; color: {Color.TEXT_PRIMARY};"
+                )
+            layout.addWidget(label)
+
+        # Push row labels to the left — absorb extra space
+        layout.addStretch()
+
+    def set_selected(self, selected: bool):
+        """Highlight this row when selected."""
+        self.setStyleSheet(Styles.table_row(selected=selected))
+
+    def mousePressEvent(self, event):
+        super().mousePressEvent(event)
+        self.clicked.emit(self._asset)

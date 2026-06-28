@@ -1,9 +1,11 @@
-"""Asset Manager CLI entry point.
+#!/usr/bin/env python
+"""Asset Manager — root entry point.
 
 Usage:
-    python -m asset_manager
-    python -m asset_manager --version
-    python -m asset_manager --info
+    python main.py              # Launch UI
+    python main.py --info       # Show environment info
+    python main.py --version    # Show version
+    python main.py --help       # Show help
 """
 
 from __future__ import annotations
@@ -11,11 +13,19 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from pathlib import Path
 
-from . import __version__
+# ── Ensure src/ is on sys.path ────────────────────────────────
+ROOT = Path(__file__).resolve().parent
+SRC = ROOT / "src"
+if SRC.exists() and str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+# Now absolute imports work
+from asset_manager import __version__  # noqa: E402
 
 # ──────────────────────────────────────────────────────────────
-# DCC detection helpers (lightweight, no heavy imports)
+# DCC detection helpers
 # ──────────────────────────────────────────────────────────────
 
 DCC_NAMES: dict[str, str] = {
@@ -30,7 +40,6 @@ def _detect_dcc() -> str | None:
     for name, mod in DCC_NAMES.items():
         if mod in sys.modules or os.getenv(f"AM_{name.upper()}_ACTIVE"):
             return name
-    # Check by env hint
     dcc_type = os.getenv("AM_DCC_TYPE")
     if dcc_type and dcc_type in DCC_NAMES:
         return dcc_type
@@ -103,8 +112,16 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# ──────────────────────────────────────────────────────────────
+# Main
+# ──────────────────────────────────────────────────────────────
+
+
 def main(argv: list[str] | None = None) -> int:
     """Main entry point.
+
+    Default behaviour is to launch the Asset Manager UI.
+    Use ``--info`` or ``--version`` for non-interactive output.
 
     Args:
         argv: Command-line arguments (defaults to sys.argv[1:]).
@@ -119,17 +136,10 @@ def main(argv: list[str] | None = None) -> int:
         _print_info()
         return 0
 
-    # No arguments → show brief banner
-    if not any(vars(args).values()):
-        dcc = _detect_dcc()
-        if dcc:
-            print(f"Asset Manager v{__version__} — running inside {dcc}")
-            print("Launch UI via DCC menu or use --help for CLI options.")
-        else:
-            print(f"Asset Manager v{__version__} — standalone mode")
-            print("Use --info for environment details or --help for options.")
-        return 0
+    # Default: launch UI
+    from asset_manager.ui.main_window import run_standalone
 
+    run_standalone()
     return 0
 
 

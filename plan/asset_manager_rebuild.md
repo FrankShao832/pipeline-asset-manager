@@ -914,9 +914,9 @@ class PluginRegistry:
 
 - [x] 创建项目目录结构
 - [x] 配置 pyproject.toml
-- [ ] 设置虚拟环境和依赖
+- [x] 设置虚拟环境和依赖（`env/`，Python + PySide6 + psycopg2 等）
 - [ ] 配置 pre-commit hooks (black, isort, mypy)
-- [ ] 初始化 Git 仓库
+- [x] 初始化 Git 仓库
 - [x] 创建 .env.example
 - [ ] 搭建 pytest 测试框架
 
@@ -928,14 +928,15 @@ class PluginRegistry:
 
 **目标**: 设计启动器与资产管理器的集成方案
 
-- [ ] 定义环境变量接口 (SHOW/SHOT/SEQ/PROJECT_ROOT/PUBLISH_ROOT)
-- [ ] 实现 VFXContext 模型
-- [ ] 设计插件菜单注册机制
-- [ ] 定义 UI 延迟加载策略
+- [x] 定义环境变量接口 (SHOW/SHOT/SEQ/PROJECT_ROOT/PUBLISH_ROOT)
+- [x] 实现 VFXContext 模型
+- [x] 设计插件菜单注册机制
+- [x] 定义 UI 延迟加载策略
 
 **交付物**:
-- VFXContext 模型实现
-- 插件接口扩展 (register_menu, launch_ui)
+- VFXContext 模型实现 (`core/models/context.py`)
+- 插件接口扩展 (`plugins/base.py`)
+- 插件注册表 (`plugins/registry.py`)
 
 ### 阶段 1: 核心数据层 (Week 2-3)
 
@@ -972,13 +973,13 @@ class PluginRegistry:
 
 **目标**: 实现多 DCC 支持，按需启动 UI
 
-- [ ] 扩展插件接口 (新增 register_menu, launch_ui 方法)
-- [ ] 实现插件注册表 (支持环境变量和模块检测两种方式)
+- [x] 扩展插件接口 (新增 register_menu, launch_ui 方法)
+- [x] 实现插件注册表 (支持环境变量和模块检测两种方式)
+- [x] 实现 VFXContext.from_env() 读取环境变量
+- [x] 实现 UI 延迟加载机制
 - [ ] 实现 Houdini 插件 (菜单注册、场景信息、资产导入、缩略图)
 - [ ] 实现 Maya 插件 (菜单注册、场景信息、资产导入、缩略图)
-- [ ] 实现 Nuke 插件 (菜单注册、场景信息、资产导入、缩略图)
-- [ ] 实现 VFXContext.from_env() 读取环境变量
-- [ ] 实现 UI 延迟加载机制
+- [x] 实现 Nuke 插件 (菜单注册、场景信息、资产导入、缩略图)
 - [ ] 编写插件测试
 
 **交付物**:
@@ -990,12 +991,22 @@ class PluginRegistry:
 
 **目标**: 实现用户界面
 
-- [ ] 设计 UI 组件架构
-- [ ] 实现主窗口
-- [ ] 实现资产浏览器
-- [ ] 实现预览组件
+- [x] 设计 UI 组件架构 — **三分栏布局**（左: 资产表+详情 / 右: 项目导航）
+- [x] 实现主窗口（QSplitter 左右分栏 + 状态栏）
+- [x] 实现资产浏览器（可排序列: Dept│Who│Date│Status│Name│Ver + 搜索栏）
+- [x] 实现资产详情面板（信息字段 + 反馈记录 + 版本历史）
+- [x] 实现项目导航（Show▸Seq 下拉 + 可搜索镜头列表）
+- [x] Mock 数据层（3 个 Show，资产+反馈+版本数据完整）
+- [x] Qt 兼容层（PySide6/PySide2）
+- [ ] 实现预览组件（thumbnail/preview）
 - [ ] 实现设置对话框
-- [ ] 应用主题样式
+- [x] **集中式样式系统**（参考 Nuke Asset Browser 的 Color/FontSize/Styles 三件套架构）
+  - [x] `ui/styles/theme.py` — Color 调色板、FontSize 字体、Styles QSS 构建器、master_stylesheet()
+  - [x] 主窗口入口调用 `app.setStyleSheet(master_stylesheet())`
+  - [x] 各 Widget 使用 `Styles.xxx()` 替代硬编码样式
+  - [x] ProjectNav 部件已应用（combo_box, search_field, h_divider, scroll_area, shot_item, table_header, label_count）
+  - [x] AssetBrowser 部件已应用（search_field, h_divider, scroll_area, table_header, table_row, status_color）
+  - [x] AssetDetail 部件已应用（label_section, label_subsection, label_field_name/val, h_divider, scroll_area, status_color）
 - [ ] UI 集成测试
 
 **交付物**:
@@ -1153,18 +1164,38 @@ mkdocs-material>=9.0.0
 
 ---
 
+## 当前进度汇总
+
+| 阶段 | 完成度 | 备注 |
+|:----:|:------:|:-----|
+| 阶段 0 (基础设施) | ~90% | 目录结构 ✅ pyproject ✅ 虚拟环境 ✅ Git ✅ .env ✅ — 差 pre-commit + pytest |
+| 阶段 0.5 (启动器集成) | **100%** ✅ | VFXContext ✅ 插件接口 ✅ 注册表 ✅ 延迟加载 ✅ |
+| 阶段 1 (数据层) | 未开始 | |
+| 阶段 2 (业务层) | 未开始 | |
+| 阶段 3 (DCC 插件) | **~45%** | 接口 ✅ 注册表 ✅ 延迟加载 ✅ Nuke ✅（已部署到 Nuke 15.1/16.0）— Houdini/Maya/测试待做 |
+| 阶段 4 (UI) | **~70%** | 所有组件 ✅ Mock 数据 ✅ 集中式样式系统 ✅ — 预览/设置/集成测试待做 |
+| 阶段 5 (集成) | 未开始 | |
+
+**项目目录结构已创建：**
+- `/Volumes/Projects/y_pipeline_projects` — 3 Shows, 7 Seqs, 37 Shots, 每个镜头有 .nk 模板
+- `/Volumes/Projects/y_pipeline_publish` — 37 个镜头发布目录（空）
+- Pipeline Hatch 已注册 CyberPunk/DragonLand/SpaceOdyssey（YAML + PostgreSQL）
+
+---
+
 ## 下一步行动
 
-1. **已完成**: 创建项目目录结构和 pyproject.toml
-2. **进行中**: 设计启动器 + 环境变量集成方案
-3. **本周内**: 搭建开发环境，配置 CI
-4. **下周开始**: 实现 VFXContext 模型和插件菜单注册
+1. **当前 ([2026-06-27])**: 集中式样式系统完成 ✅ — Color/FontSize/Styles 三件套
+2. **下次**: 实现 Houdini 插件 (菜单注册、场景信息、资产导入)
+3. **后续**: 实现 Maya 插件
+4. **然后**: 进入数据库层 (阶段 1)
 
 **关键决策点**:
 - [x] 确认 PostgreSQL 服务器配置
 - [x] 确认支持的 DCC 版本范围
 - [x] 确认启动器 + 环境变量架构 ✓
 - [x] 确认按需启动 UI 机制 ✓
+- [x] 确认插件接入顺序: Nuke → Houdini → Maya ✓
 - [ ] 确认菜单项结构
 
 ### 启动器集成接口
