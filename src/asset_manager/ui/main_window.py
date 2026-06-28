@@ -34,7 +34,7 @@ import sys
 from asset_manager.ui.qt_compat import QtWidgets, Qt
 from asset_manager import __version__
 from asset_manager.core.models.context import VFXContext
-from asset_manager.ui.mock_data import MockAssetService
+from asset_manager.core.services import create_asset_service
 from asset_manager.ui.widgets.project_nav import ProjectNavWidget
 from asset_manager.ui.widgets.asset_browser import AssetBrowserWidget
 from asset_manager.ui.widgets.asset_detail import AssetDetailWidget
@@ -54,7 +54,7 @@ class MainWindow(QtWidgets.QMainWindow):
                  context: VFXContext | None = None) -> None:
         super().__init__(parent)
 
-        self._service = MockAssetService()
+        self._service = create_asset_service(prefer_db=True)
         self._context = context or VFXContext.from_env()
 
         self._build_ui()

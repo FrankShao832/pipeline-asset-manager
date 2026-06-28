@@ -116,6 +116,23 @@ class AssetDetailWidget(QtWidgets.QWidget):
         self.feedback_scroll.setWidget(self.feedback_container)
         panel_layout.addWidget(self.feedback_scroll)
 
+        # ── Feedback input ──────────────────────────────────
+        fb_input_row = QtWidgets.QHBoxLayout()
+        fb_input_row.setSpacing(4)
+
+        self.feedback_input = QtWidgets.QLineEdit()
+        self.feedback_input.setPlaceholderText("Add feedback…")
+        self.feedback_input.setStyleSheet(Styles.search_field())
+        fb_input_row.addWidget(self.feedback_input, stretch=1)
+
+        self.fb_submit_btn = QtWidgets.QPushButton("Submit")
+        self.fb_submit_btn.setFixedWidth(80)
+        self.fb_submit_btn.setStyleSheet(Styles.primary_button())
+        self.fb_submit_btn.clicked.connect(self._on_submit_feedback)
+        fb_input_row.addWidget(self.fb_submit_btn)
+
+        panel_layout.addLayout(fb_input_row)
+
         # ── Versions section ─────────────────────────────────
         panel_layout.addSpacing(6)
         ver_title = QtWidgets.QLabel("Versions")
@@ -160,6 +177,7 @@ class AssetDetailWidget(QtWidgets.QWidget):
             val.setText("")
         self._clear_feedback()
         self._clear_versions()
+        self.feedback_input.clear()
 
     def show_asset(self, asset: AssetSummary):
         """Load and display full detail for an asset."""
@@ -181,6 +199,49 @@ class AssetDetailWidget(QtWidgets.QWidget):
 
         self._populate_feedback(detail.feedback)
         self._populate_versions(detail.versions)
+        self.feedback_input.clear()
+
+    # ── Feedback submission ─────────────────────────────────
+
+    def _on_submit_feedback(self):
+        """Submit feedback for the current asset."""
+        if not self._detail:
+            return
+        message = self.feedback_input.text().strip()
+        if not message:
+            return
+
+        # Get author from UserInfoBar if available, else system user
+        author = self._detect_author()
+
+        try:
+            self._service.add_feedback(
+                asset_name=self._detail.name,
+                author=author,
+                message=message,
+                resolution="pending",
+            )
+            # Refresh the detail view
+            from asset_manager.ui.mock_data import AssetSummary
+            self.show_asset(AssetSummary(
+                name=self._detail.name,
+                department=self._detail.department,
+                version=self._detail.current_version,
+                status=self._detail.status,
+                file_path=self._detail.file_path,
+                published_date=self._detail.published_date,
+                publisher=self._detail.publisher,
+                notes=self._detail.notes,
+            ))
+        except Exception as e:
+            from asset_manager.ui.qt_compat import QtWidgets as QW
+            QW.QMessageBox.warning(self, "Feedback Error", str(e))
+
+    @staticmethod
+    def _detect_author() -> str:
+        """Get the current username for feedback authorship."""
+        import getpass, os
+        return (os.getenv("AM_USER_NAME") or "").strip() or getpass.getuser()
 
     def _populate_feedback(self, feedback):
         self._clear_feedback()

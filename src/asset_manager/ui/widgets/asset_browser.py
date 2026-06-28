@@ -89,6 +89,8 @@ class _ClickableHeader(QtWidgets.QWidget):
 class AssetBrowserWidget(QtWidgets.QWidget):
     """Left panel top: search + sortable asset table."""
 
+    context_menu_requested = QtCore.Signal(AssetSummary, object)  # asset, global_pos
+
     asset_selected = QtCore.Signal(AssetSummary)  # emitted when user clicks an asset
 
     def __init__(self, service: MockAssetService | None = None,
@@ -101,6 +103,7 @@ class AssetBrowserWidget(QtWidgets.QWidget):
         self._sort_asc: bool = True
 
         self._build_ui()
+        self.context_menu_requested.connect(self._show_context_menu)
 
     def _build_ui(self):
         layout = QtWidgets.QVBoxLayout(self)
@@ -275,6 +278,64 @@ class AssetBrowserWidget(QtWidgets.QWidget):
             w.set_selected(w._asset is asset)
         self.asset_selected.emit(asset)
 
+    # ── Context menu (right-click) ──────────────────────────
+
+    def _show_context_menu(self, asset: AssetSummary, global_pos):
+        """Right-click context menu on an asset row."""
+        menu = QtWidgets.QMenu(self)
+
+        # Status submenu
+        status_menu = menu.addMenu("Change Status")
+        for status_key, label in [("approved", "Approve"),
+                                   ("pending", "Mark Pending"),
+                                   ("deprecated", "Deprecate")]:
+            if status_key != asset.status:
+                action = status_menu.addAction(label)
+                action.setData((asset, status_key))
+
+        menu.addSeparator()
+
+        # Import
+        imp_action = menu.addAction(f"Import to Scene…")
+        imp_action.setData((asset, "import"))
+
+        chosen = menu.exec(global_pos)
+        if chosen is None:
+            return
+        data = chosen.data()
+        if data is None:
+            return
+
+        asset_target, action = data
+        if action == "import":
+            self._on_import_asset(asset_target)
+        else:
+            self._on_change_status(asset_target, action)
+
+    def _on_change_status(self, asset: AssetSummary, new_status: str):
+        """Change the status of an asset version via the service."""
+        try:
+            self._service.update_asset_status(
+                asset_name=asset.name,
+                version=asset.version,
+                new_status=new_status,
+            )
+            self.set_assets(self._assets)
+            self.asset_selected.emit(asset)
+        except Exception as e:
+            from asset_manager.ui.qt_compat import QtWidgets as QW
+            QW.QMessageBox.warning(self, "Status Error", str(e))
+
+    def _on_import_asset(self, asset: AssetSummary):
+        """Placeholder for importing an asset into the DCC."""
+        from asset_manager.ui.qt_compat import QtWidgets as QW
+        QW.QMessageBox.information(
+            self,
+            "Import Asset",
+            f"Import of {asset.name} {asset.version} is not yet implemented.\n\n"
+            f"Path: {asset.file_path}",
+        )
+
 
 # ──────────────────────────────────────────────────────────────
 # Single asset row
@@ -347,3 +408,15 @@ class _AssetRow(QtWidgets.QFrame):
     def mousePressEvent(self, event):
         super().mousePressEvent(event)
         self.clicked.emit(self._asset)
+
+    def contextMenuEvent(self, event):
+        """Right-click: emit context_menu_requested for the parent to handle."""
+        # Find parent AssetBrowserWidget and emit on its signal
+        parent = self.parent()
+        while parent is not None:
+            if hasattr(parent, 'context_menu_requested'):
+                parent.context_menu_requested.emit(self._asset, event.globalPos())
+                event.accept()
+                return
+            parent = parent.parent()
+        event.ignore()
