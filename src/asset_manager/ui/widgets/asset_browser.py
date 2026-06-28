@@ -320,7 +320,17 @@ class AssetBrowserWidget(QtWidgets.QWidget):
                 version=asset.version,
                 new_status=new_status,
             )
+            # Sync in-memory list so the row refreshes visually
+            for a in self._assets:
+                if a.name == asset.name and a.version == asset.version:
+                    a.status = new_status
+                    break
+            asset.status = new_status
             self.set_assets(self._assets)
+            # Re-select the updated row
+            for w in getattr(self, "_row_widgets", []):
+                if w._asset is asset:
+                    w.set_selected(True)
             self.asset_selected.emit(asset)
         except Exception as e:
             from asset_manager.ui.qt_compat import QtWidgets as QW
