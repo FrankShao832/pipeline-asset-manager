@@ -318,6 +318,148 @@ class DatabaseAssetService:
 
             session.commit()
 
+    # ── Publish operations ───────────────────────────────────
+
+    def ensure_asset(self, project: str, sequence: str, shot_name: str,
+                     department: str) -> AssetSummary:
+        """Find or auto-create the Show → Sequence → Shot → Asset chain.
+
+        Args:
+            project:   Show name (e.g. "CyberPunk")
+            sequence:  Sequence name (e.g. "seq001_city")
+            shot_name: Shot name (e.g. "cy_city_0010")
+            department: Asset type (e.g. "comp", "fx")
+
+        Returns:
+            AssetSummary for the (existing or newly-created) Asset.
+        """
+        with create_session() as session:
+            # Show
+            db_show = session.query(DBShow).filter(DBShow.name == project).first()
+            if not db_show:
+                db_show = DBShow(name=project, code=project[:2].lower())
+                session.add(db_show)
+                session.flush()
+
+            # Sequence
+            db_seq = (
+                session.query(DBSequence)
+                .filter(DBSequence.show_id == db_show.id,
+                        DBSequence.name == sequence)
+                .first()
+            )
+            if not db_seq:
+                db_seq = DBSequence(show_id=db_show.id, name=sequence)
+                session.add(db_seq)
+                session.flush()
+
+            # Shot
+            db_shot = (
+                session.query(DBShot)
+                .filter(DBShot.sequence_id == db_seq.id,
+                        DBShot.name == shot_name)
+                .first()
+            )
+            if not db_shot:
+                db_shot = DBShot(sequence_id=db_seq.id, name=shot_name)
+                session.add(db_shot)
+                session.flush()
+
+            # Asset
+            asset_name = f"{shot_name}_{department}"
+            db_asset = (
+                session.query(DBAsset)
+                .filter(DBAsset.shot_id == db_shot.id,
+                        DBAsset.name == asset_name)
+                .first()
+            )
+            if not db_asset:
+                db_asset = DBAsset(
+                    shot_id=db_shot.id,
+                    name=asset_name,
+                    asset_type=department,
+                    status="pending",
+                )
+                session.add(db_asset)
+
+            session.commit()  # Commit so other sessions can see it
+
+            # Re-read with versions for return
+            db_asset = (
+                session.query(DBAsset)
+                .options(joinedload(DBAsset.versions))
+                .filter(DBAsset.id == db_asset.id)
+                .first()
+            )
+            latest = db_asset.versions[0] if db_asset.versions else None
+            return AssetSummary(
+                name=db_asset.name,
+                department=db_asset.asset_type,
+                version=f"v{latest.version_num:03d}" if latest else "v001",
+                status=db_asset.status,
+                published_date=(
+                    latest.created_at.strftime("%Y-%m-%d") if latest
+                    else db_asset.created_at.strftime("%Y-%m-%d")
+                ),
+                publisher=latest.created_by if latest else db_asset.created_by,
+                file_path=latest.file_path if latest else db_asset.file_path,
+                notes=latest.publish_note if latest else "",
+            )
+
+    def add_version(self, asset_name: str, file_path: str,
+                    created_by: str, publish_note: str = "",
+                    status: str = "pending") -> AssetSummary:
+        """Create a new version on an existing asset.
+
+        Args:
+            asset_name:  Name of the existing asset
+            file_path:   Published file path
+            created_by:  Username
+            publish_note: Optional release notes
+            status:      Version status (default "pending" for review)
+
+        Returns:
+            Updated AssetSummary with the new version.
+        """
+        with create_session() as session:
+            db_asset = (
+                session.query(DBAsset)
+                .options(joinedload(DBAsset.versions))
+                .filter(DBAsset.name == asset_name)
+                .first()
+            )
+            if not db_asset:
+                raise ValueError(f"Asset not found: {asset_name}")
+
+            existing = [v.version_num for v in db_asset.versions]
+            next_num = max(existing) + 1 if existing else 1
+
+            new_ver = DBAssetVersion(
+                asset_id=db_asset.id,
+                version_num=next_num,
+                file_path=file_path,
+                publish_note=publish_note,
+                status=status,
+                created_by=created_by,
+            )
+            session.add(new_ver)
+
+            # Sync parent Asset to the latest version
+            db_asset.file_path = file_path
+            db_asset.status = status
+            session.commit()
+
+            return AssetSummary(
+                name=db_asset.name,
+                department=db_asset.asset_type,
+                version=f"v{next_num:03d}",
+                status=status,
+                published_date=new_ver.created_at.strftime("%Y-%m-%d"),
+                publisher=created_by,
+                file_path=file_path,
+                notes=publish_note,
+            )
+
     # ── Internal helpers ─────────────────────────────────────
 
     def _to_show_summary(self, db_show: DBShow) -> ShowSummary:
