@@ -1,9 +1,11 @@
-"""Business services — factory for mock vs real database."""
+"""Business services — factory for mock vs real database.
+
+Imports are lazy (deferred to first call) so that DCCs without
+sqlalchemy installed (e.g. Nuke's bundled Python) can still import
+the asset_manager package and launch the UI.
+"""
 
 from __future__ import annotations
-
-from asset_manager.dal.database import is_db_available
-from asset_manager.ui.mock_data import MockAssetService
 
 
 def create_asset_service(prefer_db: bool = True):
@@ -15,6 +17,9 @@ def create_asset_service(prefer_db: bool = True):
     Returns:
         MockAssetService or DatabaseAssetService — same interface.
     """
+    from asset_manager.dal.database import is_db_available
+    from asset_manager.ui.mock_data import MockAssetService
+
     if prefer_db and is_db_available():
         from asset_manager.core.services.db_asset_service import DatabaseAssetService
         return DatabaseAssetService()
