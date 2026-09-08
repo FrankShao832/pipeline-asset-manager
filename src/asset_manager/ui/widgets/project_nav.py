@@ -116,6 +116,13 @@ class ProjectNavWidget(QtWidgets.QWidget):
         breadcrumb.addWidget(sep_label)
         breadcrumb.addWidget(self.seq_combo, stretch=1)
 
+        # Refresh — re-query shows from the DB (new shows appear after a publish)
+        self.refresh_btn = QtWidgets.QPushButton("\u27f3")
+        self.refresh_btn.setFixedSize(26, 26)
+        self.refresh_btn.setToolTip("Refresh shows / sequences from database")
+        self.refresh_btn.setStyleSheet(Styles.combo_box())
+        breadcrumb.addWidget(self.refresh_btn)
+
         layout.addLayout(breadcrumb)
 
         # ── Search bar ────────────────────────────────────────
@@ -194,6 +201,7 @@ class ProjectNavWidget(QtWidgets.QWidget):
         self.show_combo.currentIndexChanged.connect(self._on_show_changed)
         self.seq_combo.currentIndexChanged.connect(self._on_seq_changed)
         self.search_input.textChanged.connect(self._on_search)
+        self.refresh_btn.clicked.connect(self.reload)
 
     # ── Data Population ───────────────────────────────────────
 
@@ -306,6 +314,15 @@ class ProjectNavWidget(QtWidgets.QWidget):
         )
 
     # ── Public API ────────────────────────────────────────────
+
+    def reload(self) -> None:
+        """Re-query shows from the DB (e.g. after a new publish created a show)."""
+        prev_show = self.show_combo.currentText()
+        self._populate_shows()  # repopulates and auto-selects the first show
+        if prev_show:
+            idx = self.show_combo.findText(prev_show)
+            if idx >= 0:
+                self.show_combo.setCurrentIndex(idx)
 
     def select_show(self, show: str) -> bool:
         idx = self.show_combo.findText(show)
