@@ -43,12 +43,13 @@ def main() -> int:
 
     svc = DatabaseAssetService()
     asset = svc.ensure_asset(show, seq, shot, dept)
-    version = svc.add_version(
+    result = svc.add_version(
         asset_name=asset.name,
         file_path=file_path,
         created_by=os.getenv("USER", "artist"),
         publish_note=note,
     )
+    version = getattr(result, "version_num", None) or getattr(result, "version", None) or result
     print(f"recorded {asset.name} v{version} <- {file_path}")
     return 0
 
