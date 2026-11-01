@@ -178,6 +178,10 @@ src/asset_manager/dal/migrations/versions/__pycache__/
 *.pgpass
 pg_service.conf
 
+# pg_dump safety copies taken before schema migrations (plan/ holds notes,
+# not 30KB of data dumps)
+plan/*.sql
+
 # -----------------------------------------------------------------------------
 # VFX / DCC - Specific
 # -----------------------------------------------------------------------------
