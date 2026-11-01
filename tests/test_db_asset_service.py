@@ -370,10 +370,26 @@ class TestSortAssets:
         )
 
     def test_by_department_uses_display_order(self, db):
+        """Order follows the canonical vocabulary shared with the launcher
+        (model/rig/anim/layout/fx/lighting/comp), not the old alphabetical
+        guess. A mismatch here means two tools sort the same shot differently."""
         assets = [self._asset("b", "fx"), self._asset("a", "comp"),
                   self._asset("c", "lighting")]
         out = DatabaseAssetService().sort_assets(assets, "department")
-        assert [a.department for a in out] == ["comp", "lighting", "fx"]
+        assert [a.department for a in out] == ["fx", "lighting", "comp"]
+
+    def test_legacy_department_alias_keeps_canonical_position(self, db):
+        """`animation` is a legacy spelling of `anim`; it must land at anim's
+        slot, not at the bottom with the unknowns."""
+        assets = [self._asset("a", "comp"), self._asset("b", "animation"),
+                  self._asset("c", "model")]
+        out = DatabaseAssetService().sort_assets(assets, "department")
+        assert [a.department for a in out] == ["model", "animation", "comp"]
+
+    def test_unknown_department_sorts_last(self, db):
+        assets = [self._asset("a", "zzz_unknown"), self._asset("b", "model")]
+        out = DatabaseAssetService().sort_assets(assets, "department")
+        assert [a.department for a in out] == ["model", "zzz_unknown"]
 
     def test_by_status_uses_status_order(self, db):
         assets = [self._asset("a", "comp", "published"),
@@ -397,3 +413,65 @@ class TestSortAssets:
         assert STATUS_ORDER == {
             "pending": 0, "approved": 1, "published": 2, "deprecated": 3,
         }
+
+
+# ---------------------------------------------------------------------------
+# Provenance (assets.dcc_type) + department normalisation
+# ---------------------------------------------------------------------------
+
+
+class TestDepartmentAndDccProvenance:
+    """`department` is the data axis; `dcc_type` is provenance.
+
+    Before 2026-11-01 the column was called `asset_type` and real publishes
+    left `dcc_type` blank, so a row could not answer "made with what?".
+    """
+
+    def test_department_column_holds_the_department(self, db):
+        DatabaseAssetService().ensure_asset(SHOW, SEQ, SHOT, "lighting")
+        row = _asset_row(f"{SHOT}_lighting")
+        assert row.department == "lighting"
+
+    def test_model_is_fully_renamed(self, db):
+        """The rename must be complete — a leftover `asset_type` attribute
+        would be a second truth source waiting to drift."""
+        columns = {c.name for c in DBAsset.__table__.columns}
+        assert "department" in columns
+        assert "asset_type" not in columns
+
+    def test_ensure_asset_records_dcc(self, db):
+        DatabaseAssetService().ensure_asset(SHOW, SEQ, SHOT, "fx", dcc="houdini")
+        assert _asset_row(f"{SHOT}_fx").dcc_type == "houdini"
+
+    def test_dcc_is_normalised(self, db):
+        DatabaseAssetService().ensure_asset(SHOW, SEQ, SHOT, "fx", dcc=" Houdini ")
+        assert _asset_row(f"{SHOT}_fx").dcc_type == "houdini"
+
+    def test_ensure_asset_backfills_blank_dcc(self, db):
+        """Rows recorded before the recorder knew its DCC are blank, not
+        wrong — the next publish fills them in."""
+        DatabaseAssetService().ensure_asset(SHOW, SEQ, SHOT, "fx")
+        assert _asset_row(f"{SHOT}_fx").dcc_type == ""
+
+        DatabaseAssetService().ensure_asset(SHOW, SEQ, SHOT, "fx", dcc="houdini")
+        assert _asset_row(f"{SHOT}_fx").dcc_type == "houdini"
+
+    def test_existing_dcc_is_not_overwritten(self, db):
+        """Provenance records what made the first publish; a later publish
+        from another app must not rewrite history."""
+        svc = DatabaseAssetService()
+        svc.ensure_asset(SHOW, SEQ, SHOT, "fx", dcc="houdini")
+        svc.ensure_asset(SHOW, SEQ, SHOT, "fx", dcc="maya")
+        assert _asset_row(f"{SHOT}_fx").dcc_type == "houdini"
+
+    def test_legacy_department_alias_is_normalised_on_write(self, db):
+        summary = DatabaseAssetService().ensure_asset(SHOW, SEQ, SHOT, "Animation")
+        assert summary.department == "anim"
+        assert _asset_row(f"{SHOT}_anim").department == "anim"
+
+    def test_department_reaches_the_summary(self, db):
+        """Read path must project the column, not the old one."""
+        svc = DatabaseAssetService()
+        svc.ensure_asset(SHOW, SEQ, SHOT, "comp", dcc="nuke")
+        summaries = svc.get_assets(SHOT)
+        assert [s.department for s in summaries] == ["comp"]

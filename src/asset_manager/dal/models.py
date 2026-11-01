@@ -124,14 +124,19 @@ def _build_models():
         __tablename__ = "assets"
         __table_args__ = (
             Index("idx_assets_shot", "shot_id"),
-            Index("idx_assets_type", "asset_type"),
+            Index("idx_assets_department", "department"),
             Index("idx_assets_status", "status"),
         )
         id = Column(Integer, primary_key=True)
         shot_id = Column(Integer, ForeignKey("shots.id", ondelete="CASCADE"),
                          nullable=False)
         name = Column(String(255), nullable=False)
-        asset_type = Column(String(50), nullable=False)
+        # The department (model/rig/anim/layout/fx/lighting/comp) is the
+        # *data* axis: identity, ownership, approval, version scope.
+        # dcc_type is the *run* axis — provenance only (which app made it).
+        # Renamed from asset_type on 2026-11-01: that column only ever held
+        # department values, so the old name was a lie about the data.
+        department = Column(String(50), nullable=False)
         dcc_type = Column(String(50), nullable=False, default="")
         status = Column(String(20), default="published")
         file_path = Column(Text, nullable=False, default="")

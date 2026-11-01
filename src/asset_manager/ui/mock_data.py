@@ -93,15 +93,46 @@ STATUS_LABELS = {
     "deprecated": "Deprecated",
 }
 
+# Canonical department vocabulary — the display order used by every sort.
+# Mirrors `pipeline_hatch/config/dcc.yaml:pipeline.departments`; the rationale
+# lives in `pipeline_hatch/docs/VOCABULARY.md` (department = data axis,
+# DCC = run axis). Keep this list identical to the launcher's, or the same
+# shot sorts differently in two tools.
+CANONICAL_DEPARTMENTS: tuple[str, ...] = (
+    "model",
+    "rig",
+    "anim",
+    "layout",
+    "fx",
+    "lighting",
+    "comp",
+)
+
 DEPARTMENT_ORDER = {
-    "comp": 0,
-    "lighting": 1,
-    "fx": 2,
-    "animation": 3,
-    "rig": 4,
-    "model": 5,
-    "layout": 6,
+    name: i for i, name in enumerate(CANONICAL_DEPARTMENTS)
 }
+
+# Legacy → canonical spellings. Only add names that actually occur in the
+# DB: an alias is a compatibility shim, not a second vocabulary.
+DEPARTMENT_ALIASES = {
+    "animation": "anim",
+    "light": "lighting",
+}
+
+# Aliases must not sink below unknown departments when sorted.
+for _alias, _canonical in DEPARTMENT_ALIASES.items():
+    if _canonical in DEPARTMENT_ORDER:
+        DEPARTMENT_ORDER[_alias] = DEPARTMENT_ORDER[_canonical]
+
+
+def canonical_department(value: str) -> str:
+    """Normalise a department string to its canonical spelling.
+
+    Unknown values are returned lowercased/trimmed unchanged — dropping or
+    rewriting data we don't recognise would hide a real mismatch.
+    """
+    dept = (value or "").strip().lower()
+    return DEPARTMENT_ALIASES.get(dept, dept)
 
 
 # ──────────────────────────────────────────────────────────────

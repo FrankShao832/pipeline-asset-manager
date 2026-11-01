@@ -30,6 +30,7 @@ from asset_manager.ui.mock_data import (
     FeedbackRecord,
     STATUS_ORDER,
     DEPARTMENT_ORDER,
+    canonical_department,
 )
 
 
@@ -129,7 +130,7 @@ class DatabaseAssetService:
                 latest = a.versions[0] if a.versions else None
                 result.append(AssetSummary(
                     name=a.name,
-                    department=a.asset_type,
+                    department=a.department,
                     version=f"v{latest.version_num:03d}" if latest else "v001",
                     status=a.status,
                     published_date=(
@@ -198,7 +199,7 @@ class DatabaseAssetService:
             versions = [
                 AssetSummary(
                     name=db_asset.name,
-                    department=db_asset.asset_type,
+                    department=db_asset.department,
                     version=f"v{v.version_num:03d}",
                     status=v.status,
                     published_date=v.created_at.strftime("%Y-%m-%d"),
@@ -212,7 +213,7 @@ class DatabaseAssetService:
             latest = db_asset.versions[0] if db_asset.versions else None
             return AssetDetail(
                 name=db_asset.name,
-                department=db_asset.asset_type,
+                department=db_asset.department,
                 current_version=f"v{latest.version_num:03d}" if latest else "v001",
                 status=db_asset.status,
                 file_path=latest.file_path if latest else db_asset.file_path,
@@ -239,7 +240,7 @@ class DatabaseAssetService:
                 for v in a.versions:
                     result.append(AssetSummary(
                         name=a.name,
-                        department=a.asset_type,
+                        department=a.department,
                         version=f"v{v.version_num:03d}",
                         status=v.status,
                         published_date=v.created_at.strftime("%Y-%m-%d"),
@@ -321,18 +322,24 @@ class DatabaseAssetService:
     # ── Publish operations ───────────────────────────────────
 
     def ensure_asset(self, project: str, sequence: str, shot_name: str,
-                     department: str) -> AssetSummary:
+                     department: str, dcc: str = "") -> AssetSummary:
         """Find or auto-create the Show → Sequence → Shot → Asset chain.
 
         Args:
             project:   Show name (e.g. "CyberPunk")
             sequence:  Sequence name (e.g. "seq001_city")
             shot_name: Shot name (e.g. "cy_city_0010")
-            department: Asset type (e.g. "comp", "fx")
+            department: Department — the data axis (e.g. "comp", "fx").
+                       Legacy aliases are normalised ("animation" → "anim").
+            dcc:       Application that produced the publish (provenance,
+                       e.g. "nuke"). Optional but strongly preferred: a row
+                       without it can no longer answer "made with what?".
 
         Returns:
             AssetSummary for the (existing or newly-created) Asset.
         """
+        department = canonical_department(department)
+        dcc = (dcc or "").strip().lower()
         with create_session() as session:
             # Show
             db_show = session.query(DBShow).filter(DBShow.name == project).first()
@@ -377,10 +384,15 @@ class DatabaseAssetService:
                 db_asset = DBAsset(
                     shot_id=db_shot.id,
                     name=asset_name,
-                    asset_type=department,
+                    department=department,
+                    dcc_type=dcc,
                     status="pending",
                 )
                 session.add(db_asset)
+            elif dcc and not db_asset.dcc_type:
+                # Self-healing provenance: rows created before the recorder
+                # learned to pass a DCC are blank, not wrong. Fill on sight.
+                db_asset.dcc_type = dcc
 
             session.commit()  # Commit so other sessions can see it
 
@@ -394,7 +406,7 @@ class DatabaseAssetService:
             latest = db_asset.versions[0] if db_asset.versions else None
             return AssetSummary(
                 name=db_asset.name,
-                department=db_asset.asset_type,
+                department=db_asset.department,
                 version=f"v{latest.version_num:03d}" if latest else "v001",
                 status=db_asset.status,
                 published_date=(
@@ -451,7 +463,7 @@ class DatabaseAssetService:
 
             return AssetSummary(
                 name=db_asset.name,
-                department=db_asset.asset_type,
+                department=db_asset.department,
                 version=f"v{next_num:03d}",
                 status=status,
                 published_date=new_ver.created_at.strftime("%Y-%m-%d"),

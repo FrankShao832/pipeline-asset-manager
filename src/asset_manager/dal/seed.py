@@ -94,7 +94,7 @@ SEED_SHOWS = [
 SEED_ASSETS: dict[str, list[dict]] = {
     # ── CyberPunk / seq001_city ──────────────────────────────
     "cy_city_0010": [
-        {"name": "cy_city_0010_comp", "type": "comp", "dcc": "nuke",
+        {"name": "cy_city_0010_comp", "department": "comp", "dcc": "nuke",
          "versions": [
              {"v": 3, "status": "published", "date": "2026-06-20", "by": "frank",
               "path": "/publish/cyberpunk/city/v003/cy_city_0010_comp_v003.nk",
@@ -106,7 +106,7 @@ SEED_ASSETS: dict[str, list[dict]] = {
               "path": "/publish/cyberpunk/city/v001/cy_city_0010_comp_v001.nk",
               "note": "Initial comp"},
          ]},
-        {"name": "cy_city_0010_lighting", "type": "lighting", "dcc": "houdini",
+        {"name": "cy_city_0010_lighting", "department": "lighting", "dcc": "houdini",
          "versions": [
              {"v": 2, "status": "published", "date": "2026-06-21", "by": "bob",
               "path": "/publish/cyberpunk/city/v002/cy_city_0010_lighting_v002.usd",
@@ -115,7 +115,7 @@ SEED_ASSETS: dict[str, list[dict]] = {
               "path": "/publish/cyberpunk/city/v001/cy_city_0010_lighting_v001.usd",
               "note": "Initial lighting"},
          ]},
-        {"name": "cy_city_0010_fx", "type": "fx", "dcc": "houdini",
+        {"name": "cy_city_0010_fx", "department": "fx", "dcc": "houdini",
          "versions": [
              {"v": 2, "status": "published", "date": "2026-06-21", "by": "charlie",
               "path": "/publish/cyberpunk/city/v002/cy_city_0010_fx_v002.usd",
@@ -126,7 +126,7 @@ SEED_ASSETS: dict[str, list[dict]] = {
          ]},
     ],
     "cy_city_0020": [
-        {"name": "cy_city_0020_comp", "type": "comp", "dcc": "nuke",
+        {"name": "cy_city_0020_comp", "department": "comp", "dcc": "nuke",
          "versions": [
              {"v": 2, "status": "published", "date": "2026-06-22", "by": "frank",
               "path": "/publish/cyberpunk/city/v002/cy_city_0020_comp_v002.nk",
@@ -135,7 +135,7 @@ SEED_ASSETS: dict[str, list[dict]] = {
               "path": "/publish/cyberpunk/city/v001/cy_city_0020_comp_v001.nk",
               "note": "First comp"},
          ]},
-        {"name": "cy_city_0020_lighting", "type": "lighting", "dcc": "houdini",
+        {"name": "cy_city_0020_lighting", "department": "lighting", "dcc": "houdini",
          "versions": [
              {"v": 1, "status": "published", "date": "2026-06-20", "by": "bob",
               "path": "/publish/cyberpunk/city/v001/cy_city_0020_lighting_v001.usd",
@@ -143,7 +143,7 @@ SEED_ASSETS: dict[str, list[dict]] = {
          ]},
     ],
     "cy_int_0010": [
-        {"name": "cy_int_0010_comp", "type": "comp", "dcc": "nuke",
+        {"name": "cy_int_0010_comp", "department": "comp", "dcc": "nuke",
          "versions": [
              {"v": 2, "status": "published", "date": "2026-06-23", "by": "frank",
               "path": "/publish/cyberpunk/int/v002/cy_int_0010_comp_v002.nk",
@@ -152,7 +152,7 @@ SEED_ASSETS: dict[str, list[dict]] = {
               "path": "/publish/cyberpunk/int/v001/cy_int_0010_comp_v001.nk",
               "note": "WIP comp"},
          ]},
-        {"name": "cy_int_0010_lighting", "type": "lighting", "dcc": "houdini",
+        {"name": "cy_int_0010_lighting", "department": "lighting", "dcc": "houdini",
          "versions": [
              {"v": 1, "status": "published", "date": "2026-06-22", "by": "bob",
               "path": "/publish/cyberpunk/int/v001/cy_int_0010_lighting_v001.usd",
@@ -160,7 +160,7 @@ SEED_ASSETS: dict[str, list[dict]] = {
          ]},
     ],
     "dl_for_0010": [
-        {"name": "dl_for_0010_comp", "type": "comp", "dcc": "nuke",
+        {"name": "dl_for_0010_comp", "department": "comp", "dcc": "nuke",
          "versions": [
              {"v": 3, "status": "published", "date": "2026-06-24", "by": "david",
               "path": "/publish/dragonland/for/v003/dl_for_0010_comp_v003.nk",
@@ -222,7 +222,7 @@ def seed() -> None:
                         asset = Asset(
                             shot_id=shot.id,
                             name=ad["name"],
-                            asset_type=ad["type"],
+                            department=ad["department"],
                             dcc_type=ad["dcc"],
                             status=next(
                                 v["status"] for v in ad["versions"]
