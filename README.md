@@ -63,7 +63,7 @@ DCC Adapters → UI → Core → DAL → Database
 | UI | PySide6 | Qt for Python, cross-platform desktop UI |
 | ORM | SQLAlchemy 2.0 | Modern async support, flexible query building |
 | Database | PostgreSQL 14+ | JSONB for flexible asset metadata |
-| Migrations | Alembic | Database schema versioning |
+| Migrations | Scripted (idempotent) | `scripts/migrate_*.py` — reversible, self-verifying; Alembic is declared but unused |
 | Config | Pydantic Settings | Type-safe environment variable parsing |
 | Logging | structlog | Structured logging for easy querying |
 | Testing | pytest | Unit + integration test coverage |
