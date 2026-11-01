@@ -8,7 +8,9 @@ by spawning this process from the publisher.
 Usage:
     env/bin/python scripts/record_publish.py <file_path> [note]
 
-Context via env: SHOW, SEQ, SHOT, DEPARTMENT (PIPELINE_DEPARTMENT accepted).
+Context via env: SHOW, SEQ, SHOT, DEPARTMENT (PIPELINE_DEPARTMENT accepted),
+and DCC (PIPELINE_DCC accepted) for provenance. A missing DCC does not block
+the record — it only leaves `assets.dcc_type` blank.
 """
 
 import os
@@ -32,6 +34,7 @@ def main() -> int:
     seq = os.getenv("SEQ", "")
     shot = os.getenv("SHOT", "")
     dept = os.getenv("PIPELINE_DEPARTMENT") or os.getenv("DEPARTMENT") or ""
+    dcc = os.getenv("PIPELINE_DCC") or os.getenv("DCC") or ""
 
     if not all((show, seq, shot, dept)):
         print(f"missing context: SHOW={show} SEQ={seq} SHOT={shot} DEPARTMENT={dept}",
@@ -42,7 +45,7 @@ def main() -> int:
         return 4
 
     svc = DatabaseAssetService()
-    asset = svc.ensure_asset(show, seq, shot, dept)
+    asset = svc.ensure_asset(show, seq, shot, dept, dcc=dcc)
     result = svc.add_version(
         asset_name=asset.name,
         file_path=file_path,
