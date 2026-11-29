@@ -166,9 +166,9 @@ class AssetBrowserWidget(QtWidgets.QWidget):
             "publisher": 94,
             "published_date": 124,
             "status": 111,
-            "name": 178,
+            "name": 166,
             "version": 120,
-            "latest": 44,
+            "latest": 56,
         }
         for col_key in ["department", "publisher", "published_date",
                          "status", "name", "version", "latest"]:
@@ -242,8 +242,10 @@ class AssetBrowserWidget(QtWidgets.QWidget):
         self._clear_rows()
 
         self._row_widgets = []
-        for asset in assets:
-            row = _AssetRow(asset)
+        for index, asset in enumerate(assets):
+            # Zebra follows the *visible* order, so it is recomputed here — after
+            # sorting and the Latest-only filter — and never on the data model.
+            row = _AssetRow(asset, alternate=bool(index % 2))
             row.clicked.connect(self._on_row_clicked)
             self.rows_layout.insertWidget(self.rows_layout.count() - 1, row)
             self._row_widgets.append(row)
@@ -390,9 +392,11 @@ class _AssetRow(QtWidgets.QFrame):
 
     clicked = QtCore.Signal(AssetSummary)
 
-    def __init__(self, asset: AssetSummary, parent=None):
+    def __init__(self, asset: AssetSummary, alternate: bool = False, parent=None):
         super().__init__(parent)
         self._asset = asset
+        self._alternate = alternate
+        self._selected = False
         self.setFixedHeight(24)
         self._build_ui(asset)
 
@@ -402,16 +406,16 @@ class _AssetRow(QtWidgets.QFrame):
         layout.setSpacing(0)
 
         # Give the item its own stylesheet to override app-level QWidget bg
-        self.setStyleSheet(Styles.table_row())
+        self._apply_style()
 
         col_widths = {
             "department": 81,
             "publisher": 94,
             "published_date": 124,
             "status": 111,
-            "name": 178,
+            "name": 166,
             "version": 120,
-            "latest": 44,
+            "latest": 56,
         }
 
         cells = [
@@ -451,9 +455,16 @@ class _AssetRow(QtWidgets.QFrame):
         # Push row labels to the left — absorb extra space
         layout.addStretch()
 
+    def _apply_style(self) -> None:
+        """One place that decides the row's look — selection over stripe."""
+        self.setStyleSheet(Styles.table_row(
+            selected=self._selected, alternate=self._alternate
+        ))
+
     def set_selected(self, selected: bool):
-        """Highlight this row when selected."""
-        self.setStyleSheet(Styles.table_row(selected=selected))
+        """Highlight this row when selected (the stripe comes back on deselect)."""
+        self._selected = selected
+        self._apply_style()
 
     def mousePressEvent(self, event):
         super().mousePressEvent(event)

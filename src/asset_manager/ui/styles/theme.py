@@ -39,6 +39,10 @@ class Color:
     SURFACE = "#242424"         # Dialog body (slightly darker than window)
     PANEL = "#1e1e1e"           # Sidebar, scroll area, input fields
     CARD_HOVER = "#2d2d2d"      # Hover state for cards / rows
+    # Zebra stripe. Tuned twice: #232323 read as "is that a stripe or my
+    # eyes"; #262626 is one step stronger and still well under CARD_HOVER,
+    # so a striped row never competes with the row under the cursor.
+    ROW_STRIPE = "#262626"      # Every other table row (just off PANEL)
     SELECTED = "#2a3d6b"        # Selected / highlighted row (subtle blue)
     SELECTED_HOVER = "#324d7d"  # Hover on selected row
 
@@ -471,14 +475,32 @@ class Styles:
         """
 
     @classmethod
-    def table_row(cls, *, selected: bool = False) -> str:
-        """Asset table data row."""
+    def table_row(cls, *, selected: bool = False,
+                  alternate: bool = False) -> str:
+        """Asset table data row.
+
+        ``alternate`` paints the zebra stripe. It is a *background* rather than a
+        border or a 1px separator because rows sit 1px apart already: a border
+        would read as a line, a fill reads as a band, and the eye can follow a
+        band back to the first column at 178px-wide Name cells.
+        """
         if selected:
             return f"""
                 _AssetRow {{
                     background-color: {Color.SELECTED};
                     border: none;
                     border-radius: 2px;
+                }}
+            """
+        if alternate:
+            return f"""
+                _AssetRow {{
+                    background-color: {Color.ROW_STRIPE};
+                    border: none;
+                    border-radius: 2px;
+                }}
+                _AssetRow:hover {{
+                    background-color: {Color.CARD_HOVER};
                 }}
             """
         return f"""
