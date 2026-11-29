@@ -164,6 +164,12 @@ def _build_models():
         asset_id = Column(Integer, ForeignKey("assets.id", ondelete="CASCADE"),
                           nullable=False)
         version_num = Column(Integer, nullable=False)
+        # Stream identity (2026-11-28): which stream this publish belongs to and
+        # where in that stream it sits. `version_num` stays what it always was —
+        # the asset's internal publish sequence — because two streams on one
+        # asset make a single increasing number meaningless to a person.
+        publish_type = Column(String(20), nullable=True)
+        stream_version = Column(Integer, nullable=True)
         file_path = Column(Text, nullable=False, default="")
         publish_note = Column(Text, default="")
         status = Column(String(20), default="published")

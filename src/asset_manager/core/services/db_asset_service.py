@@ -13,6 +13,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import joinedload
 
 from asset_manager.dal.database import create_session
+from asset_manager.core.publish_stream import split_path, stream_rows
 from asset_manager.dal.models import (
     Show as DBShow,
     Sequence as DBSequence,
@@ -128,19 +129,85 @@ class DatabaseAssetService:
             result = []
             for a in db_assets:
                 latest = a.versions[0] if a.versions else None
+                publish_type, stream_version = split_path(
+                    (latest.file_path if latest else a.file_path) or ""
+                )
+                if not stream_version and latest:
+                    stream_version = latest.version_num
                 result.append(AssetSummary(
                     name=a.name,
                     department=a.department,
-                    version=f"v{latest.version_num:03d}" if latest else "v001",
+                    version=f"v{stream_version:03d}" if stream_version else "v001",
                     status=a.status,
                     published_date=(
-                        latest.created_at.strftime("%Y-%m-%d") if latest
-                        else a.created_at.strftime("%Y-%m-%d")
+                        latest.created_at.strftime("%Y-%m-%d %H:%M") if latest
+                        else a.created_at.strftime("%Y-%m-%d %H:%M")
                     ),
                     publisher=latest.created_by if latest else a.created_by,
                     file_path=latest.file_path if latest else a.file_path,
                     notes=latest.publish_note if latest else "",
+                    dcc=a.dcc_type or "",
+                    publish_type=publish_type,
+                    stream_version=stream_version,
                 ))
+            return result
+
+    def list_publishes(self, shot_name: str) -> list[AssetSummary]:
+        """One row per publish — the browser's single source of truth.
+
+        A row is one *stream version* (asset × publish_type × version), not one
+        asset: ``re_test_001_fx`` is both ``script v005`` and ``cache v003``, and
+        the table, the "latest only" filter and the footer counts all read this
+        one list so they cannot disagree.
+
+        ``version_num`` stays the asset's internal publish sequence (it is the
+        unique key); the number shown to the artist comes from the stream.
+        """
+        with create_session() as session:
+            shot = session.query(DBShot).filter(DBShot.name == shot_name).first()
+            if not shot:
+                return []
+            db_assets = (
+                session.query(DBAsset)
+                .filter(DBAsset.shot_id == shot.id)
+                .options(joinedload(DBAsset.versions))
+                .order_by(DBAsset.name)
+                .all()
+            )
+            result: list[AssetSummary] = []
+            for asset in db_assets:
+                records = [
+                    {
+                        "file_path": version.file_path or "",
+                        "version_num": version.version_num,
+                        "status": version.status or "published",
+                        "created_by": version.created_by or "",
+                        "created_at": version.created_at,
+                        "note": version.publish_note or "",
+                        "publish_type": version.publish_type or "",
+                        "stream_version": version.stream_version or 0,
+                    }
+                    for version in asset.versions
+                ]
+                for row in stream_rows(records):
+                    created = row["created_at"]
+                    result.append(AssetSummary(
+                        name=asset.name,
+                        department=asset.department,
+                        version=f"v{row['stream_version']:03d}"
+                        if row["stream_version"] else "v001",
+                        status=row["status"],
+                        published_date=(
+                            created.strftime("%Y-%m-%d %H:%M") if created else ""
+                        ),
+                        publisher=row["created_by"],
+                        file_path=row["file_path"],
+                        notes=row["note"],
+                        dcc=asset.dcc_type or "",
+                        publish_type=row["publish_type"],
+                        stream_version=row["stream_version"],
+                        is_latest=row["is_latest"],
+                    ))
             return result
 
     def search_assets(self, shot_name: str, query: str) -> list[AssetSummary]:
@@ -153,9 +220,13 @@ class DatabaseAssetService:
     def sort_assets(self, assets: list[AssetSummary], key: str,
                     reverse: bool = False) -> list[AssetSummary]:
         sort_keys = {
-            "department": lambda a: (DEPARTMENT_ORDER.get(a.department, 99), a.name),
+            "department": lambda a: (
+                DEPARTMENT_ORDER.get(a.department, 99), a.name,
+                a.publish_type, -a.stream_version,
+            ),
             "name": lambda a: a.name,
-            "version": lambda a: a.version,
+            "version": lambda a: (a.name, a.publish_type, a.stream_version),
+            "latest": lambda a: (not a.is_latest, a.name, a.publish_type),
             "status": lambda a: STATUS_ORDER.get(a.status, 99),
             "published_date": lambda a: a.published_date,
             "publisher": lambda a: a.publisher,
@@ -184,6 +255,7 @@ class DatabaseAssetService:
                     published_date=asset_summary.published_date,
                     publisher=asset_summary.publisher,
                     notes=asset_summary.notes,
+                    dcc=asset_summary.dcc,
                 )
 
             feedback = [
@@ -223,6 +295,7 @@ class DatabaseAssetService:
                 ),
                 publisher=latest.created_by if latest else db_asset.created_by,
                 notes=latest.publish_note if latest else "",
+                dcc=db_asset.dcc_type or "",
                 feedback=feedback,
                 versions=versions,
             )
@@ -247,6 +320,7 @@ class DatabaseAssetService:
                         publisher=v.created_by,
                         file_path=v.file_path,
                         notes=v.publish_note,
+                        dcc=a.dcc_type or "",
                     ))
             return result
 
@@ -416,6 +490,7 @@ class DatabaseAssetService:
                 publisher=latest.created_by if latest else db_asset.created_by,
                 file_path=latest.file_path if latest else db_asset.file_path,
                 notes=latest.publish_note if latest else "",
+                dcc=db_asset.dcc_type or "",
             )
 
     def add_version(self, asset_name: str, file_path: str,
@@ -447,6 +522,8 @@ class DatabaseAssetService:
             next_num = max(existing) + 1 if existing else 1
 
             new_ver = DBAssetVersion(
+            publish_type=split_path(file_path)[0] or None,
+            stream_version=split_path(file_path)[1] or None,
                 asset_id=db_asset.id,
                 version_num=next_num,
                 file_path=file_path,

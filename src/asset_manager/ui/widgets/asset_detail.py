@@ -72,7 +72,7 @@ class AssetDetailWidget(QtWidgets.QWidget):
 
         # Info fields
         self._fields: dict[str, QtWidgets.QLabel] = {}
-        for label_text in ("Name", "Dept", "Version", "Status",
+        for label_text in ("Name", "Dept", "DCC", "Version", "Status",
                            "Path", "Publisher", "Date", "Notes"):
             row = QtWidgets.QHBoxLayout()
             lbl = QtWidgets.QLabel(f"{label_text}:")
@@ -133,36 +133,6 @@ class AssetDetailWidget(QtWidgets.QWidget):
 
         panel_layout.addLayout(fb_input_row)
 
-        # ── Versions section ─────────────────────────────────
-        panel_layout.addSpacing(6)
-        ver_title = QtWidgets.QLabel("Versions")
-        ver_title.setStyleSheet(Styles.label_subsection())
-        panel_layout.addWidget(ver_title)
-        ver_sep = QtWidgets.QFrame()
-        ver_sep.setFrameShape(QtWidgets.QFrame.HLine)
-        ver_sep.setStyleSheet(Styles.h_divider())
-        panel_layout.addWidget(ver_sep)
-
-        self.version_scroll = QtWidgets.QScrollArea()
-        self.version_scroll.setWidgetResizable(True)
-        self.version_scroll.setFixedHeight(60)
-        self.version_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.version_scroll.setStyleSheet(
-            f"QScrollArea {{ background-color: {Color.PANEL}; border: none; }}"
-            f"QScrollArea > QWidget {{ background-color: {Color.PANEL}; }}"
-            f"QScrollArea > QWidget > QWidget {{ background-color: {Color.PANEL}; }}"
-        )
-        self.version_container = QtWidgets.QWidget()
-        self.version_container.setStyleSheet(
-            f"background-color: {Color.PANEL};"
-        )
-        self.version_layout = QtWidgets.QVBoxLayout(self.version_container)
-        self.version_layout.setContentsMargins(0, 0, 0, 0)
-        self.version_layout.setSpacing(1)
-        self.version_layout.addStretch()
-        self.version_scroll.setWidget(self.version_container)
-        panel_layout.addWidget(self.version_scroll)
-
         panel_layout.addStretch()
 
         layout.addWidget(panel, stretch=1)
@@ -176,7 +146,6 @@ class AssetDetailWidget(QtWidgets.QWidget):
         for val in self._fields.values():
             val.setText("")
         self._clear_feedback()
-        self._clear_versions()
         self.feedback_input.clear()
 
     def show_asset(self, asset: AssetSummary):
@@ -186,7 +155,12 @@ class AssetDetailWidget(QtWidgets.QWidget):
 
         self._fields["name"].setText(detail.name)
         self._fields["dept"].setText(detail.department)
-        self._fields["version"].setText(detail.current_version)
+        # Provenance, not identity — a dash is the honest answer for rows
+        # published before the DCC was recorded.
+        self._fields["dcc"].setText(detail.dcc or "—")
+        self._fields["version"].setText(
+            getattr(asset, "label", "") or detail.current_version
+        )
         self._fields["status"].setText(STATUS_LABELS.get(detail.status, detail.status))
         self._fields["status"].setStyleSheet(
             f"background: transparent; color: {Color.status_color(detail.status)}; "
@@ -198,7 +172,6 @@ class AssetDetailWidget(QtWidgets.QWidget):
         self._fields["notes"].setText(detail.notes)
 
         self._populate_feedback(detail.feedback)
-        self._populate_versions(detail.versions)
         self.feedback_input.clear()
 
     # ── Feedback submission ─────────────────────────────────
@@ -232,6 +205,7 @@ class AssetDetailWidget(QtWidgets.QWidget):
                 published_date=self._detail.published_date,
                 publisher=self._detail.publisher,
                 notes=self._detail.notes,
+                dcc=self._detail.dcc,
             ))
         except Exception as e:
             from asset_manager.ui.qt_compat import QtWidgets as QW
@@ -271,20 +245,3 @@ class AssetDetailWidget(QtWidgets.QWidget):
             if item and item.widget():
                 item.widget().deleteLater()
 
-    def _populate_versions(self, versions):
-        self._clear_versions()
-        for v in versions:
-            current = " (current)" if v.version == (self._detail.current_version if self._detail else "") else ""
-            text = f"{v.version}{current}  {STATUS_LABELS.get(v.status, v.status)}  {v.published_date}"
-            line = QtWidgets.QLabel(text)
-            colour = Color.status_color(v.status)
-            line.setStyleSheet(
-                f"background: transparent; color: {colour};"
-            )
-            self.version_layout.insertWidget(self.version_layout.count() - 1, line)
-
-    def _clear_versions(self):
-        while self.version_layout.count() > 1:
-            item = self.version_layout.takeAt(0)
-            if item and item.widget():
-                item.widget().deleteLater()

@@ -8,8 +8,12 @@ All data lives in memory; no filesystem access required.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, replace
 from typing import List
+
+from asset_manager.core.publish_stream import label as stream_label
+from asset_manager.core.publish_stream import split_path, stream_rows
 
 
 # ──────────────────────────────────────────────────────────────
@@ -52,6 +56,23 @@ class AssetSummary:
     publisher: str
     file_path: str
     notes: str = ""
+    # Provenance, not identity: which application produced this publish.
+    # Blank is legitimate (rows published before the recorder knew the DCC),
+    # which is why the detail pane renders "—" instead of inventing a name.
+    dcc: str = ""
+    # Stream identity (2026-11-28): which stream and where in it. One row per
+    # (asset, publish_type, stream_version) — see
+    # asset_manager.core.publish_stream.
+    publish_type: str = ""
+    stream_version: int = 0
+    is_latest: bool = True
+
+    @property
+    def label(self) -> str:
+        """Version as shown on screen: `cache v003`, stream name included."""
+        if self.stream_version:
+            return stream_label(self.publish_type, self.stream_version)
+        return self.version
 
 
 @dataclass
@@ -76,6 +97,7 @@ class AssetDetail:
     published_date: str
     publisher: str
     notes: str
+    dcc: str = ""  # provenance — see AssetSummary.dcc
     feedback: List[FeedbackRecord] = field(default_factory=list)
     versions: List[AssetSummary] = field(default_factory=list)
 
@@ -315,6 +337,41 @@ _MOCK_FEEDBACK: dict[str, list[FeedbackRecord]] = {
 class MockAssetService:
     """In-memory mock of the future real AssetService."""
 
+
+    def list_publishes(self, shot_name: str) -> list[AssetSummary]:
+        """One row per publish — the browser's single source of truth.
+
+        Same contract as ``DatabaseAssetService.list_publishes``: mock rows are
+        already per version, so this only has to name the stream they belong to
+        and mark the newest version inside each stream.
+        """
+        records = []
+        for asset in _MOCK_ASSETS.get(shot_name, []):
+            digits = re.findall(r"\d+", asset.version or "")
+            records.append({
+                "file_path": asset.file_path,
+                "version_num": int(digits[0]) if digits else 0,
+                "status": asset.status,
+                "created_by": asset.publisher,
+                "created_at": asset.published_date,
+                "note": asset.notes,
+                "publish_type": asset.publish_type,
+                "stream_version": asset.stream_version,
+                "source": asset,
+            })
+        rows = []
+        for row in stream_rows(records):
+            source = row["source"]
+            rows.append(replace(
+                source,
+                version=(f"v{row['stream_version']:03d}"
+                         if row["stream_version"] else source.version),
+                publish_type=row["publish_type"],
+                stream_version=row["stream_version"],
+                is_latest=row["is_latest"],
+            ))
+        return rows
+
     def __init__(self) -> None:
         self._shows = {s.name: s for s in _MOCK_SHOWS}
 
@@ -379,9 +436,13 @@ class MockAssetService:
                     reverse: bool = False) -> list[AssetSummary]:
         """Sort assets by a given field."""
         sort_keys = {
-            "department": lambda a: (DEPARTMENT_ORDER.get(a.department, 99), a.name),
+            "department": lambda a: (
+                DEPARTMENT_ORDER.get(a.department, 99), a.name,
+                a.publish_type, -a.stream_version,
+            ),
             "name": lambda a: a.name,
-            "version": lambda a: a.version,
+            "version": lambda a: (a.name, a.publish_type, a.stream_version),
+            "latest": lambda a: (not a.is_latest, a.name, a.publish_type),
             "status": lambda a: STATUS_ORDER.get(a.status, 99),
             "published_date": lambda a: a.published_date,
             "publisher": lambda a: a.publisher,
@@ -410,6 +471,7 @@ class MockAssetService:
             published_date=asset_summary.published_date,
             publisher=asset_summary.publisher,
             notes=asset_summary.notes,
+            dcc=asset_summary.dcc,
             feedback=feedback,
             versions=versions,
         )

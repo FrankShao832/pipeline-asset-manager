@@ -15,7 +15,7 @@ Layout:
 
 from __future__ import annotations
 
-from asset_manager.ui.qt_compat import QtWidgets, QtCore, Qt
+from asset_manager.ui.qt_compat import QtWidgets, QtCore, Qt, call_exec
 from asset_manager.ui.mock_data import (
     MockAssetService,
     AssetSummary,
@@ -93,11 +93,16 @@ class AssetBrowserWidget(QtWidgets.QWidget):
 
     asset_selected = QtCore.Signal(AssetSummary)  # emitted when user clicks an asset
 
+    # Status-bar chatter (import done / import refused). The container decides
+    # where it lands; the widget does not own the status bar.
+    message = QtCore.Signal(str)
+
     def __init__(self, service: MockAssetService | None = None,
                  user_info_bar: UserInfoBar | None = None, parent=None):
         super().__init__(parent)
         self._service = service or MockAssetService()
         self._user_info_bar = user_info_bar
+        self._plugin = None  # host DCC plugin, injected by MainWindow
         self._assets: list[AssetSummary] = []
         self._sort_col: str = "department"
         self._sort_asc: bool = True
@@ -120,6 +125,17 @@ class AssetBrowserWidget(QtWidgets.QWidget):
             search_row.addWidget(self._user_info_bar)
 
         search_row.addStretch(3)
+
+        # Default OFF: the artist is usually looking for the newest publish, but
+        # "hide everything else" is a decision, not a default.
+        self.latest_only = QtWidgets.QCheckBox("Latest only")
+        self.latest_only.setChecked(False)
+        self.latest_only.setStyleSheet(
+            f"QCheckBox {{ color: {Color.TEXT_PRIMARY}; }}"
+        )
+        self.latest_only.toggled.connect(self._sort_and_refresh)
+        search_row.addWidget(self.latest_only)
+
         self.search_input = QtWidgets.QLineEdit()
         self.search_input.setPlaceholderText("Search assets...")
         self.search_input.setClearButtonEnabled(True)
@@ -148,13 +164,14 @@ class AssetBrowserWidget(QtWidgets.QWidget):
         col_widths = {
             "department": 81,
             "publisher": 94,
-            "published_date": 111,
+            "published_date": 124,
             "status": 111,
-            "name": 234,
+            "name": 178,
             "version": 120,
+            "latest": 44,
         }
         for col_key in ["department", "publisher", "published_date",
-                         "status", "name", "version"]:
+                         "status", "name", "version", "latest"]:
             h = _ClickableHeader(col_key)
             h.setFixedWidth(col_widths.get(col_key, 80))
             h.clicked.connect(self._on_header_clicked)
@@ -202,6 +219,14 @@ class AssetBrowserWidget(QtWidgets.QWidget):
         self.search_input.textChanged.connect(self._on_search)
 
     # ── Data population ──────────────────────────────────────
+
+    def set_plugin(self, plugin) -> None:
+        """Tell the browser which DCC is hosting this window (may be None).
+
+        The widget never imports a DCC itself — it only forwards the plugin to
+        ``core.import_dispatch`` when the user asks for an import.
+        """
+        self._plugin = plugin
 
     def set_assets(self, assets: list[AssetSummary]):
         """Load and display assets."""
@@ -259,6 +284,9 @@ class AssetBrowserWidget(QtWidgets.QWidget):
         else:
             filtered = list(self._assets)
 
+        if getattr(self, "latest_only", None) is not None and self.latest_only.isChecked():
+            filtered = [a for a in filtered if getattr(a, "is_latest", True)]
+
         sorted_assets = self._service.sort_assets(
             filtered, self._sort_col, reverse=not self._sort_asc
         )
@@ -299,7 +327,8 @@ class AssetBrowserWidget(QtWidgets.QWidget):
         imp_action = menu.addAction(f"Import to Scene…")
         imp_action.setData((asset, "import"))
 
-        chosen = menu.exec(global_pos)
+        # PySide2 has only exec_(); PySide6 only exec(). See qt_compat.
+        chosen = call_exec(menu, global_pos)
         if chosen is None:
             return
         data = chosen.data()
@@ -337,14 +366,18 @@ class AssetBrowserWidget(QtWidgets.QWidget):
             QW.QMessageBox.warning(self, "Status Error", str(e))
 
     def _on_import_asset(self, asset: AssetSummary):
-        """Placeholder for importing an asset into the DCC."""
+        """Hand this row's file to the host DCC (dispatch lives in core)."""
+        from asset_manager.core.import_dispatch import import_into_host
         from asset_manager.ui.qt_compat import QtWidgets as QW
-        QW.QMessageBox.information(
-            self,
-            "Import Asset",
-            f"Import of {asset.name} {asset.version} is not yet implemented.\n\n"
-            f"Path: {asset.file_path}",
-        )
+
+        outcome = import_into_host(self._plugin, asset.file_path)
+        if outcome.ok:
+            self.message.emit(outcome.message)
+            return
+
+        # Failure is a normal event (file moved, publish root not mounted, no
+        # host DCC) — the dialog is the only place the user can learn *why*.
+        QW.QMessageBox.warning(self, "Import Asset", outcome.message)
 
 
 # ──────────────────────────────────────────────────────────────
@@ -374,10 +407,11 @@ class _AssetRow(QtWidgets.QFrame):
         col_widths = {
             "department": 81,
             "publisher": 94,
-            "published_date": 111,
+            "published_date": 124,
             "status": 111,
-            "name": 234,
+            "name": 178,
             "version": 120,
+            "latest": 44,
         }
 
         cells = [
@@ -386,16 +420,22 @@ class _AssetRow(QtWidgets.QFrame):
             asset.published_date,
             STATUS_LABELS.get(asset.status, asset.status),
             asset.name,
-            asset.version,
+            asset.label,
+            "●" if getattr(asset, "is_latest", True) else "",
         ]
         keys = ["department", "publisher", "published_date",
-                "status", "name", "version"]
+                "status", "name", "version", "latest"]
 
         for i, (cell_text, key) in enumerate(zip(cells, keys)):
             label = QtWidgets.QLabel(str(cell_text))
             label.setFixedWidth(col_widths.get(key, 80))
             # Status column gets a coloured label
-            if key == "status":
+            if key == "latest":
+                label.setStyleSheet(
+                    f"background: transparent; "
+                    f"color: {Color.status_color('published')};"
+                )
+            elif key == "status":
                 st = asset.status
                 colour = Color.status_color(st)
                 label.setStyleSheet(
