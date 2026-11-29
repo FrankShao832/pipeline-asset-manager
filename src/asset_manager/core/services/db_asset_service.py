@@ -13,6 +13,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import joinedload
 
 from asset_manager.dal.database import create_session
+from asset_manager.core.publish_stream import label as stream_label
 from asset_manager.core.publish_stream import split_path, stream_rows
 from asset_manager.dal.models import (
     Show as DBShow,
@@ -268,33 +269,85 @@ class DatabaseAssetService:
                 for f in db_asset.feedback
             ]
 
+            records = [
+                {
+                    "file_path": version.file_path or "",
+                    "version_num": version.version_num,
+                    "status": version.status or "published",
+                    "created_by": version.created_by or "",
+                    "created_at": version.created_at,
+                    "note": version.publish_note or "",
+                    "publish_type": version.publish_type or "",
+                    "stream_version": version.stream_version or 0,
+                }
+                for version in db_asset.versions
+            ]
+            rows = stream_rows(records)
             versions = [
                 AssetSummary(
                     name=db_asset.name,
                     department=db_asset.department,
-                    version=f"v{v.version_num:03d}",
-                    status=v.status,
-                    published_date=v.created_at.strftime("%Y-%m-%d"),
-                    publisher=v.created_by,
-                    file_path=v.file_path,
-                    notes=v.publish_note,
+                    version=f"v{row['stream_version']:03d}"
+                    if row["stream_version"] else "v001",
+                    status=row["status"],
+                    published_date=(
+                        row["created_at"].strftime("%Y-%m-%d %H:%M")
+                        if row["created_at"] else ""
+                    ),
+                    publisher=row["created_by"],
+                    file_path=row["file_path"],
+                    notes=row["note"],
+                    dcc=db_asset.dcc_type or "",
+                    publish_type=row["publish_type"],
+                    stream_version=row["stream_version"],
+                    is_latest=row["is_latest"],
                 )
-                for v in db_asset.versions
+                for row in rows
             ]
 
-            latest = db_asset.versions[0] if db_asset.versions else None
+            # Answer for the row that was clicked, not for the asset's newest
+            # publish. The two differ as soon as an asset has two streams: the
+            # browser row says `cache v003` while the newest row in the table is
+            # `script v005`, and the detail pane used to fill Path/Date/Notes
+            # from that newest row — so a cache row displayed a .hip path
+            # (measured in Houdini, 2026-11-29).
+            wanted_type = getattr(asset_summary, "publish_type", "") or ""
+            wanted_version = getattr(asset_summary, "stream_version", 0) or 0
+            chosen = None
+            if wanted_version:
+                chosen = next(
+                    (r for r in rows
+                     if r["publish_type"] == wanted_type
+                     and r["stream_version"] == wanted_version),
+                    None,
+                )
+            if chosen is None and asset_summary.file_path:
+                chosen = next(
+                    (r for r in rows if r["file_path"] == asset_summary.file_path),
+                    None,
+                )
+            if chosen is None:
+                chosen = rows[0] if rows else None
+
+            created = chosen["created_at"] if chosen else db_asset.created_at
             return AssetDetail(
                 name=db_asset.name,
                 department=db_asset.department,
-                current_version=f"v{latest.version_num:03d}" if latest else "v001",
-                status=db_asset.status,
-                file_path=latest.file_path if latest else db_asset.file_path,
-                published_date=(
-                    latest.created_at.strftime("%Y-%m-%d") if latest
-                    else db_asset.created_at.strftime("%Y-%m-%d")
+                current_version=(
+                    stream_label(chosen["publish_type"], chosen["stream_version"])
+                    if chosen and chosen["stream_version"] else asset_summary.version
                 ),
-                publisher=latest.created_by if latest else db_asset.created_by,
-                notes=latest.publish_note if latest else "",
+                status=chosen["status"] if chosen else db_asset.status,
+                file_path=(
+                    chosen["file_path"] if chosen else db_asset.file_path
+                ),
+                published_date=(
+                    created.strftime("%Y-%m-%d %H:%M") if created else ""
+                ),
+                publisher=(
+                    chosen["created_by"] if chosen else db_asset.created_by
+                ),
+                notes=chosen["note"] if chosen else "",
                 dcc=db_asset.dcc_type or "",
                 feedback=feedback,
                 versions=versions,

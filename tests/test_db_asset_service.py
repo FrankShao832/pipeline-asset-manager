@@ -343,7 +343,9 @@ class TestAssetReads:
         latest = svc.get_assets(SHOT)[0]
         detail = svc.get_asset_detail(latest)
 
-        assert detail.current_version == "v002"
+        # The version is now named by its stream (`cache v002`), the number
+        # alone is no longer the unit shown to the artist.
+        assert detail.current_version.endswith("v002")
         # Models order versions DESC — UI reads index 0 as latest.
         assert [v.version for v in detail.versions] == ["v002", "v001"]
         # Feedback is newest-first too.
@@ -475,3 +477,43 @@ class TestDepartmentAndDccProvenance:
         svc.ensure_asset(SHOW, SEQ, SHOT, "comp", dcc="nuke")
         summaries = svc.get_assets(SHOT)
         assert [s.department for s in summaries] == ["comp"]
+
+    # ── Provenance must be visible, not just stored ──────────
+    #
+    # Recording `dcc_type` in the DB and never showing it is how a column of
+    # empty strings survived three weeks unnoticed. These pin the read paths
+    # the detail pane actually uses.
+
+    def test_dcc_reaches_the_summary(self, db):
+        svc = DatabaseAssetService()
+        svc.ensure_asset(SHOW, SEQ, SHOT, "comp", dcc="nuke")
+        assert svc.get_assets(SHOT)[0].dcc == "nuke"
+
+    def test_dcc_reaches_the_detail(self, db):
+        svc = DatabaseAssetService()
+        svc.ensure_asset(SHOW, SEQ, SHOT, "comp", dcc="nuke")
+        svc.add_version(f"{SHOT}_comp", "/pub/v001.exr", "frank")
+
+        detail = svc.get_asset_detail(svc.get_assets(SHOT)[0])
+
+        assert detail.dcc == "nuke"
+
+    def test_blank_dcc_is_an_empty_string_not_none(self, db):
+        """The detail pane renders `dcc or "—"`; None would work there, but
+        "" is what the column means and what tests elsewhere compare to."""
+        svc = DatabaseAssetService()
+        svc.ensure_asset(SHOW, SEQ, SHOT, "fx")
+
+        assert svc.get_assets(SHOT)[0].dcc == ""
+        assert svc.get_asset_detail(svc.get_assets(SHOT)[0]).dcc == ""
+
+    def test_detail_fallback_keeps_the_summary_dcc(self, db):
+        """Detail for a row that is not in the DB falls back to the summary —
+        including its provenance, so the panel never shows a dash for a row
+        whose DCC is known."""
+        ghost = AssetSummary(
+            name="ghost_comp", department="comp", version="v001",
+            status="pending", published_date="", publisher="",
+            file_path="", notes="", dcc="maya",
+        )
+        assert DatabaseAssetService().get_asset_detail(ghost).dcc == "maya"

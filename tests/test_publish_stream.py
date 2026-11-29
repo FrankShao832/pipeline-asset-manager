@@ -115,3 +115,33 @@ def test_list_publishes_counts_assets_and_publishes(service):
 
 def test_list_publishes_unknown_shot(service):
     assert service.list_publishes("ghost_0000") == []
+
+
+def test_detail_answers_for_the_clicked_row_not_the_newest(service):
+    """A cache row must not show the hip's path (measured in Houdini 2026-11-29).
+
+    ``re_test_001_fx`` has two streams. ``get_asset_detail`` used to take the
+    asset's newest row whatever was clicked, so selecting ``cache v003`` showed
+    ``.../fx/script/v005/rehearsal_test01_v005.hip`` — a hip file under a cache
+    label.
+    """
+    rows = service.list_publishes(SHOT)
+    by_stream = {(r.publish_type, r.stream_version): r for r in rows}
+
+    cache = service.get_asset_detail(by_stream[("cache", 3)])
+    assert cache.file_path.endswith("re_test_001_fx_v003.usd")
+    assert cache.current_version == "cache v003"
+
+    script = service.get_asset_detail(by_stream[("script", 5)])
+    assert script.file_path.endswith("rehearsal_test01_v005.hip")
+    assert script.current_version == "script v005"
+
+
+def test_detail_falls_back_to_the_newest_row_without_stream_info(service):
+    rows = service.list_publishes(SHOT)
+    bare = rows[0]
+    # An old caller that never learned about streams: no type, no version.
+    from dataclasses import replace
+    anonymous = replace(bare, publish_type="", stream_version=0, file_path="")
+    detail = service.get_asset_detail(anonymous)
+    assert detail.file_path  # still answers something, never blank
