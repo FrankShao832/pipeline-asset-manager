@@ -56,7 +56,7 @@ class MayaPlugin(DCCPluginInterface):
 
     # ── Menu & UI ───────────────────────────────────────────
 
-    def register_menu(self) -> None:
+    def register_menu(self) -> str:
         """Add 'Asset Manager' item under 'Y Pipeline' menu.
 
         Expected parent menu internal name is ``y_pipeline_menu``
@@ -72,7 +72,16 @@ class MayaPlugin(DCCPluginInterface):
         # Ensure the parent menu exists
         if not cmds.menu(menu_name, exists=True):
             from maya import mel
-            main_window = mel.eval("$tmp = $gMainWindow")
+            try:
+                main_window = mel.eval("$tmp = $gMainWindow")
+            except RuntimeError:
+                # No main window yet. ``userSetup.py`` runs before Maya builds
+                # one, and creating the menu then is what used to break startup
+                # (2026-11-29). The caller defers registration with
+                # ``evalDeferred``; if the window is still missing, leaving the
+                # menu to ``y_bootstrap`` is better than raising.
+                print("[asset-manager] no Maya main window yet — menu skipped")
+                return "no main window yet"
             cmds.menu(
                 menu_name,
                 label=menu_label,

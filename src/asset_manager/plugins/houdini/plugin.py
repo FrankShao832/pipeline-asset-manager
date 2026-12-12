@@ -138,6 +138,9 @@ class HoudiniPlugin(DCCPluginInterface):
 
             ext = asset_path.lower().rsplit(".", 1)[-1] if "." in asset_path else ""
             basename = os.path.basename(asset_path)
+            # Node names carry the stem only: Houdini tolerates dots, but
+            # "AM_teapot_v002.usd" reads as a filename in the network view.
+            stem = os.path.splitext(basename)[0]
 
             # ── Houdini scene files ──
             if ext in ("hip", "hiplc", "hipnc"):
@@ -156,19 +159,19 @@ class HoudiniPlugin(DCCPluginInterface):
             obj = hou.node("/obj")
 
             if ext in ("bgeo", "bgeo.sc", "obj"):
-                geo = obj.createNode("geo", node_name=f"AM_{basename}")
+                geo = obj.createNode("geo", node_name=f"AM_{stem}")
                 file_node = geo.createNode("file")
                 file_node.parm("file").set(asset_path)
                 file_node.parm("display").set(1)
                 return True
 
             if ext == "abc":
-                alembic = obj.createNode("alembic", node_name=f"AM_{basename}")
+                alembic = obj.createNode("alembic", node_name=f"AM_{stem}")
                 alembic.parm("fileName").set(asset_path)
                 return True
 
             if ext == "vdb":
-                vol = obj.createNode("geo", node_name=f"AM_{basename}")
+                vol = obj.createNode("geo", node_name=f"AM_{stem}")
                 vdb_import = vol.createNode("volume")
                 vdb_import.parm("file").set(asset_path)
                 vdb_import.parm("display").set(1)
@@ -179,7 +182,7 @@ class HoudiniPlugin(DCCPluginInterface):
                 stage = hou.node("/stage")
                 if stage is None:
                     stage = obj.createNode("lopnet", node_name="stage")
-                usd_import = stage.createNode("sublayer", node_name=f"AM_{basename}")
+                usd_import = stage.createNode("sublayer", node_name=f"AM_{stem}")
                 usd_import.parm("filepath1").set(asset_path)
                 return True
 
@@ -188,7 +191,7 @@ class HoudiniPlugin(DCCPluginInterface):
                 cop = hou.node("/img")
                 if cop is None:
                     cop = obj.createNode("img", node_name="img1")
-                img_net = cop.createNode("cop2net", node_name=f"AM_{basename}")
+                img_net = cop.createNode("cop2net", node_name=f"AM_{stem}")
                 file_cop = img_net.createNode("file")
                 file_cop.parm("filename1").set(asset_path)
                 file_cop.parm("display").set(1)
