@@ -345,3 +345,7 @@ docs/.doctrees/
 docs/_build/
 # conda temp
 condaenv.*.requirements.txt
+
+# Working notes stay local (the DCC setup steps now live in the README)
+# 工作笔记只在本地（DCC 安装步骤已并入 README）
+/docs/
