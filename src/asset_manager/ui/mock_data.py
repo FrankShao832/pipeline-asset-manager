@@ -450,6 +450,30 @@ class MockAssetService:
         fn = sort_keys.get(key, lambda a: a.name)
         return sorted(assets, key=fn, reverse=reverse)
 
+    def update_asset_status(self, asset_name: str, version: str,
+                            new_status: str, publish_type: str | None = None,
+                            stream_version: int | None = None) -> None:
+        """Same contract as the database service, on the in-memory rows."""
+        for shot_assets in _MOCK_ASSETS.values():
+            for asset in shot_assets:
+                if asset.name != asset_name:
+                    continue
+                # Mock rows are stored undecorated (no stream columns), so the
+                # identity is read from the path the same way list_publishes
+                # derives it — otherwise a stream-scoped update matches nothing.
+                kind, number = asset.publish_type, asset.stream_version
+                if not number:
+                    kind, number = split_path(asset.file_path)
+                if stream_version and number != int(stream_version):
+                    continue
+                if publish_type and kind != publish_type:
+                    continue
+                if not stream_version and not publish_type and asset.version != version:
+                    continue
+                asset.status = new_status
+                return
+        raise ValueError(f"Version {version} of '{asset_name}' not found")
+
     def get_asset_detail(self, asset_summary: AssetSummary) -> AssetDetail:
         """Build full AssetDetail from a summary (includes feedback + version history)."""
         shot_prefix = "_".join(asset_summary.name.split("_")[:-1])  # e.g. cy_city_0010

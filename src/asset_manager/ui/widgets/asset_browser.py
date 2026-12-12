@@ -348,12 +348,17 @@ class AssetBrowserWidget(QtWidgets.QWidget):
         try:
             self._service.update_asset_status(
                 asset_name=asset.name,
-                version=asset.version,
+                version=asset.label,
                 new_status=new_status,
+                publish_type=asset.publish_type,
+                stream_version=asset.stream_version,
             )
-            # Sync in-memory list so the row refreshes visually
+            # Sync in-memory list so the row refreshes visually. Match on the
+            # stream: `v003` alone appears in two rows on a two-stream asset.
             for a in self._assets:
-                if a.name == asset.name and a.version == asset.version:
+                if (a.name == asset.name
+                        and a.publish_type == asset.publish_type
+                        and a.stream_version == asset.stream_version):
                     a.status = new_status
                     break
             asset.status = new_status

@@ -409,9 +409,28 @@ class DatabaseAssetService:
             )
 
     def update_asset_status(self, asset_name: str, version: str,
-                            new_status: str) -> None:
-        """Update the status of a specific asset version."""
-        vnum = int(version.lstrip("v").lstrip("V"))
+                            new_status: str, publish_type: str | None = None,
+                            stream_version: int | None = None) -> None:
+        """Update the status of one published item.
+
+        ``version`` is the label on screen (``cache v003``) or a bare ``v003``;
+        ``publish_type`` / ``stream_version`` say *which stream*. Both matter:
+        on an asset with two streams ``v003`` exists twice, and the old
+        interpretation — "the row whose version_num is 3" — is a completely
+        different row. Approving ``script v005`` therefore wrote to the cache's
+        ``v001``: the table looked updated (in memory) until a reload, which
+        read the untouched row back (measured 2026-11-29).
+        """
+        label = (version or "").strip()
+        if stream_version:
+            wanted_stream = int(stream_version)
+        elif " " in label:
+            kind, _, number = label.partition(" ")
+            publish_type = publish_type or kind.strip()
+            wanted_stream = int(number.strip().lstrip("vV") or 0)
+        else:
+            wanted_stream = int(label.lstrip("vV") or 0)
+
         with create_session() as session:
             db_asset = session.query(DBAsset).filter(
                 DBAsset.name == asset_name
@@ -419,29 +438,49 @@ class DatabaseAssetService:
             if not db_asset:
                 raise ValueError(f"Asset '{asset_name}' not found")
 
-            db_version = (
-                session.query(DBAssetVersion)
-                .filter(
-                    DBAssetVersion.asset_id == db_asset.id,
-                    DBAssetVersion.version_num == vnum,
-                )
-                .first()
+            query = session.query(DBAssetVersion).filter(
+                DBAssetVersion.asset_id == db_asset.id,
+                DBAssetVersion.stream_version == wanted_stream,
             )
-            if not db_version:
+            if publish_type:
+                query = query.filter(DBAssetVersion.publish_type == publish_type)
+            candidates = query.all()
+
+            if not candidates and publish_type is None:
+                # Rows written before streams were columns: the label's number
+                # was the asset's publish sequence. Keep working for callers
+                # that never learned about streams, but only when unambiguous.
+                candidates = (
+                    session.query(DBAssetVersion)
+                    .filter(
+                        DBAssetVersion.asset_id == db_asset.id,
+                        DBAssetVersion.version_num == wanted_stream,
+                    )
+                    .all()
+                )
+            if not candidates:
                 raise ValueError(
                     f"Version {version} of '{asset_name}' not found"
+                    + (f" (stream {publish_type})" if publish_type else "")
+                )
+            if len(candidates) > 1:
+                raise ValueError(
+                    f"Version {version} of '{asset_name}' is ambiguous — "
+                    "two streams share that number; name the stream"
                 )
 
+            db_version = candidates[0]
             db_version.status = new_status
 
-            # Also update asset-level status if this is the latest version
+            # Asset-level status follows only its newest row, as before — the
+            # number just has to mean the same thing on both sides.
             latest = (
                 session.query(DBAssetVersion)
                 .filter(DBAssetVersion.asset_id == db_asset.id)
                 .order_by(DBAssetVersion.version_num.desc())
                 .first()
             )
-            if latest and latest.version_num == vnum:
+            if latest and latest.id == db_version.id:
                 db_asset.status = new_status
 
             session.commit()

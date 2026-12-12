@@ -84,20 +84,26 @@ def service():
 
 
 def test_list_publishes_splits_streams(service):
+    """Two streams on one asset, each naming its own newest version.
+
+    Derived from the rows, not pinned: this is the live rehearsal shot and the
+    artist keeps publishing to it (script v006 and cache v004 arrived while this
+    test was being written; pinned numbers went red for the right reason).
+    """
     rows = service.list_publishes(SHOT)
     assert rows, "re_test_001 should have publishes"
-    labels = {(r.publish_type, r.stream_version) for r in rows}
-    # The rehearsal shot carries both streams; this is the case that used to be
-    # one row (the newest anything) and is now two.
-    assert ("script", 5) in labels
-    assert ("cache", 3) in labels
-    for row in rows:
-        if (row.publish_type, row.stream_version) == ("script", 5):
-            assert row.is_latest is True
-            assert row.label == "script v005"
-        if (row.publish_type, row.stream_version) == ("cache", 3):
-            assert row.is_latest is True
-            assert row.label == "cache v003"
+    kinds = {r.publish_type for r in rows}
+    assert {"script", "cache"} <= kinds
+
+    # Latest is per (asset, stream) — comp has its own script stream on the
+    # same shot, so grouping by type alone would find two "latest" rows.
+    for name, kind in {(r.name, r.publish_type) for r in rows}:
+        stream = [r for r in rows if r.name == name and r.publish_type == kind]
+        newest = max(stream, key=lambda r: r.stream_version)
+        assert newest.is_latest is True
+        assert newest.label == f"{kind} v{newest.stream_version:03d}"
+        assert sum(1 for r in stream if r.is_latest) == 1
+        assert all(r.is_latest is False for r in stream if r is not newest)
 
 
 def test_list_publishes_orders_newest_first_within_a_stream(service):
@@ -121,20 +127,25 @@ def test_detail_answers_for_the_clicked_row_not_the_newest(service):
     """A cache row must not show the hip's path (measured in Houdini 2026-11-29).
 
     ``re_test_001_fx`` has two streams. ``get_asset_detail`` used to take the
-    asset's newest row whatever was clicked, so selecting ``cache v003`` showed
-    ``.../fx/script/v005/rehearsal_test01_v005.hip`` — a hip file under a cache
-    label.
+    asset's newest row whatever was clicked, so selecting a cache row showed
+    ``.../fx/script/vNNN/*.hip`` — a hip file under a cache label.
     """
     rows = service.list_publishes(SHOT)
-    by_stream = {(r.publish_type, r.stream_version): r for r in rows}
+    by_kind = {}
+    for row in rows:
+        keep = by_kind.get(row.publish_type)
+        if keep is None or row.stream_version > keep.stream_version:
+            by_kind[row.publish_type] = row
 
-    cache = service.get_asset_detail(by_stream[("cache", 3)])
-    assert cache.file_path.endswith("re_test_001_fx_v003.usd")
-    assert cache.current_version == "cache v003"
+    cache = service.get_asset_detail(by_kind["cache"])
+    assert cache.file_path.lower().endswith((".usd", ".usda", ".usdc"))
+    assert cache.current_version == by_kind["cache"].label
 
-    script = service.get_asset_detail(by_stream[("script", 5)])
-    assert script.file_path.endswith("rehearsal_test01_v005.hip")
-    assert script.current_version == "script v005"
+    script = service.get_asset_detail(by_kind["script"])
+    assert script.file_path.lower().endswith((".hip", ".hiplc", ".hipnc"))
+    assert script.current_version == by_kind["script"].label
+    # The two panes must not be answering from the same row.
+    assert cache.file_path != script.file_path
 
 
 def test_detail_falls_back_to_the_newest_row_without_stream_info(service):
