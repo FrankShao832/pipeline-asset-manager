@@ -1,285 +1,136 @@
 # Asset Manager
 
-> VFX Pipeline Asset Management System — Multi-DCC Support
+> **Asset catalog and publish browser for VFX pipelines** — one window, opened from inside Maya or Houdini, reading a PostgreSQL catalog. It knows which show / sequence / shot you are on because the launcher told it.
+>
+> **影视管线资产目录与发布浏览器** —— 同一扇窗口，在 Maya / Houdini 里打开，背后是 PostgreSQL 资产库；show / sequence / shot 由启动器传进来，它不需要你手填路径。
 
-[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11-blue)](https://www.python.org)
-[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](#contributing)
+**One row per publish stream, not one row per asset.** `cache v004` and `script v006` are two rows of the same asset, each with its own version counter and its own status. Approving a row changes that stream only.
 
-**Asset Manager** is a layered asset management system built for VFX and animation pipelines, with native support for **Houdini**, **Maya**, and **Nuke**. It establishes project context via launcher-injected environment variables and loads the UI on demand from within the DCC environment.
+**一行一次发布，不是一行一个资产。** `cache v004` 与 `script v006` 是同一资产的两行，各有独立的版本计数与状态；批准哪一行，改的就是哪个流。
 
-> ⚠️ **Status**: Active development. Core architecture is finalized; implementation is underway phase by phase.
+**Status / 状态：v2.2.0** — 2026-12-12 · 148 tests · PySide6 / PySide2 · SQLAlchemy 2.0 · PostgreSQL 16
+状态：v2.2.0 · 2026-12-12 · 148 项测试 · PySide6 / PySide2 · SQLAlchemy 2.0 · PostgreSQL 16
 
----
+## 快速开始 / Quick Start
 
-## ✨ Features
+```bash
+# Project-local env, Python 3.11 (not shipped in the repo — see environment.yml)
+# 项目内 env，Python 3.11（仓内不附带，重建见 environment.yml）
+./env/bin/python -m pip install -e '.[dev]'
 
-- **Multi-DCC** — Unified plugin architecture (`DCCPluginInterface`) for Houdini, Maya, Nuke, and beyond
-- **Layered Architecture** — DCC Adapters → UI → Core → DAL → Database with strict inward dependency rules
-- **Launcher Integration** — Project context (Show / Sequence / Shot) injected via environment variables, no hard-coded paths
-- **On-Demand UI** — Registers DCC menu items at startup but only loads the Asset Manager UI when the user clicks
-- **PostgreSQL Backend** — Relational models with JSONB for flexible asset metadata, GIN indexes for performance
-- **Version Tracking** — Full asset version history with published / approved / deprecated lifecycle states
-- **Auto-Discovery** — `PluginRegistry` detects the current DCC environment and lazy-imports third-party modules
+# GUI / 图形界面
+./env/bin/python main.py
 
----
-
-## 🏗️ Architecture Overview
-
-```
-┌────────────────────────────────────────────────────────────┐
-│                    DCC Adapters Layer                        │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
-│  │ Houdini  │  │   Maya   │  │   Nuke   │  │  Katana  │   │
-│  └──────────┘  └──────────┘  └──────────┘  └──────────┘   │
-├────────────────────────────────────────────────────────────┤
-│                      UI Layer (PySide6)                      │
-│          Asset Browser · Preview · Import Dialog            │
-├────────────────────────────────────────────────────────────┤
-│                    Core Business Layer                       │
-│         Asset Service · Search Service · Import Service     │
-├────────────────────────────────────────────────────────────┤
-│                  Data Access Layer (Repository)              │
-│         AssetRepo · ShowRepo · UserRepo · BaseRepo          │
-├────────────────────────────────────────────────────────────┤
-│                    Database (PostgreSQL 14+)                  │
-└────────────────────────────────────────────────────────────┘
+# Environment and database probe / 环境与数据库探针
+./env/bin/python main.py --info
+./env/bin/python main.py --version
 ```
 
-### Dependency Direction
+> No path is hard-coded in the UI: the launcher injects `SHOW` / `SEQ` / `SHOT` / `PUBLISH_ROOT`, and the browser opens on that shot.
+>
+> 界面不写死任何路径：启动器注入 `SHOW` / `SEQ` / `SHOT` / `PUBLISH_ROOT`，浏览器直接落在那个镜头。
 
-```
-DCC Adapters → UI → Core → DAL → Database
-     ↑
-     └──── Config (global config) ─────────┘
-```
+## 数据库 / Database
 
----
+Connection comes from the environment — `AM_DB_HOST` / `AM_DB_PORT` / `AM_DB_NAME` / `AM_DB_USER` / `AM_DB_PASSWORD` (defaults: `localhost:5432`, database `asset_manager`).
 
-## 🧰 Tech Stack
+连接参数取自环境变量 `AM_DB_HOST` / `AM_DB_PORT` / `AM_DB_NAME` / `AM_DB_USER` / `AM_DB_PASSWORD`（默认 `localhost:5432`，库名 `asset_manager`）。
+
+Schema changes are **scripted, not Alembic**: each `scripts/migrate_*.py` takes `--status` / `--dry-run` / `--rollback`, dumps a `pg_dump` copy into `plan/` before touching data, and refuses to guess.
+
+Schema 变更是**脚本迁移，不是 Alembic**：`scripts/migrate_*.py` 支持 `--status` / `--dry-run` / `--rollback`，动手前先 `pg_dump` 一份到 `plan/`，遇到无法判断的状态直接拒绝。
+
+If the probe fails, the window still opens — over mock data — and says so with a red `MOCK DATA — <reason>` banner in the header. A silent fallback looks exactly like a working database, so this one is not silent.
+
+探针失败时窗口照常打开，但走假数据，并在页头用红条 `MOCK DATA — <原因>` 标明。静默降级看起来和正常连着库一模一样，所以这里不允许静默。
+
+## 在 DCC 里 / Inside a DCC
+
+| Host | How it runs | Setup |
+|:--|:--|:--|
+| **Maya 2026** | in-process, PySide6; `userSetup.py` registers the **Asset Manager** menu | [`docs/maya.md`](docs/maya.md) |
+| **Houdini 20.5** | in-process, PySide2 (no subprocess — the host only exists in this process); menu entry lives in the pipeline repo | [`docs/houdini.md`](docs/houdini.md) |
+| **Nuke** | catalog writes go through the external `scripts/record_publish.py` CLI; Nuke's interpreter has no sqlalchemy | `scripts/record_publish.py --help` |
+
+| 宿主 | 运行方式 | 安装 |
+|:--|:--|:--|
+| **Maya 2026** | 进程内，PySide6；`userSetup.py` 注册 **Asset Manager** 菜单 | [`docs/maya.md`](docs/maya.md) |
+| **Houdini 20.5** | 进程内，PySide2（不拉子进程——宿主只存在于本进程）；菜单入口在管线仓 | [`docs/houdini.md`](docs/houdini.md) |
+| **Nuke** | 写库走外部 `scripts/record_publish.py` CLI；Nuke 解释器没有 sqlalchemy | `scripts/record_publish.py --help` |
+
+Inside a host the window title carries `— hosted in maya` / `— hosted in houdini`, and right-clicking an asset imports it into the current scene (Maya: USD Import; Houdini: a `/stage` LOP referencing the published USD).
+
+在宿主里，窗口标题会带 `— hosted in maya` / `— hosted in houdini`；右键资产即可导入当前场景（Maya 走 USD Import；Houdini 在 `/stage` 下建引用已发布 USD 的 LOP）。
+
+## 数据模型 / Data Model
+
+`Show → Sequence → Shot → Asset → AssetVersion`, plus `Feedback` for review notes.
+
+`Show → Sequence → Shot → Asset → AssetVersion`，另有 `Feedback` 承载反馈。
+
+`department` is the **data axis** (path segment, version counter, approval): `model / rig / anim / layout / fx / lighting / comp`. The DCC that produced a version is **provenance**, recorded on each publish — never part of the identity.
+
+`department` 是**数据轴**（路径段、版本计数、审批）：`model / rig / anim / layout / fx / lighting / comp`。产出该版本的 DCC 只是 **provenance**，随每次发布记录，永不进入身份。
+
+## 功能 / Features
+
+- **Publish streams** — version counters and status are per `(department[, dcc], publish type)`; two streams never share a number.
+  **发布流** —— 版本计数与状态按 `(部门[, DCC], 产物类型)` 划分，两个流互不串号。
+- **Status per row** — Approve / Deprecate targets the publish you clicked, matched on stream, not on a label that appears twice.
+  **逐行状态** —— Approve / Deprecate 作用在你点的那次发布上，按流匹配，而不是按屏幕上重名的版本标签。
+- **Import into the host** — one dispatcher, three outcomes; a missing host or publish root produces a sentence, not a traceback.
+  **导入宿主** —— 单一分发器、三种结果；缺宿主或缺发布根时给一句话，不给 traceback。
+- **Refresh in place** — ⟳ re-queries shows / sequences / shots and re-loads the selected shot's assets, keeping the search text.
+  **原地刷新** —— ⟳ 重查 show / sequence / shot，并重载当前镜头的资产，搜索词保留。
+- **Plugin registry** — detects the host and lazy-imports its plugin; the UI loads only when the artist clicks the menu.
+  **插件注册表** —— 识别宿主并惰性导入插件；UI 只在艺术家点菜单时才加载。
+- **Qt binding shim** — `qt_compat` is the one place that knows PySide6 (`exec`) from PySide2 (`exec_`).
+  **Qt 兼容层** —— `qt_compat` 是唯一知道 PySide6（`exec`）与 PySide2（`exec_`）差别的地方。
+
+## 技术栈 / Tech Stack
 
 | Layer | Technology | Notes |
-|-------|-----------|-------|
-| UI | PySide6 | Qt for Python, cross-platform desktop UI |
-| ORM | SQLAlchemy 2.0 | Modern async support, flexible query building |
-| Database | PostgreSQL 14+ | JSONB for flexible asset metadata |
-| Migrations | Scripted (idempotent) | `scripts/migrate_*.py` — reversible, self-verifying; Alembic is declared but unused |
-| Config | Pydantic Settings | Type-safe environment variable parsing |
-| Logging | structlog | Structured logging for easy querying |
-| Testing | pytest | Unit + integration test coverage |
-| Typing | mypy (strict) | Full static type checking |
+|:--|:--|:--|
+| UI | PySide6 / PySide2 | One codebase, `ui/qt_compat.py` picks the binding |
+| ORM | SQLAlchemy 2.0 | Pinned `<2.1` inside DCCs; explicit `postgresql+psycopg2://` |
+| Database | PostgreSQL 16 | JSONB metadata; the catalog of record |
+| Migrations | Scripted | Idempotent, dry-run, rollback, pg_dump first |
+| Config | Pydantic Settings | Environment-driven, no config files to edit |
+| Tests | pytest | 148, database-free by default (in-memory SQLite) |
 
----
+| 层 | 技术 | 说明 |
+|:--|:--|:--|
+| UI | PySide6 / PySide2 | 一套代码，`ui/qt_compat.py` 选择绑定 |
+| ORM | SQLAlchemy 2.0 | DCC 内钉 `<2.1`；URL 显式 `postgresql+psycopg2://` |
+| 数据库 | PostgreSQL 16 | JSONB 元数据；真相在库 |
+| 迁移 | 脚本 | 幂等、可 dry-run、可回滚、先 pg_dump |
+| 配置 | Pydantic Settings | 全部走环境变量，不手改配置文件 |
+| 测试 | pytest | 148 项，默认不依赖数据库（内存 SQLite） |
 
-## 🚀 Quick Start
-
-### Prerequisites
-
-- Python 3.10+
-- PostgreSQL 14+
-- (Optional) Houdini / Maya / Nuke
-
-### Installation
-
-```bash
-# Clone the repository
-git clone https://github.com/your-org/asset-manager.git
-cd asset-manager
-
-# Create a virtual environment
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-
-# Install dependencies
-pip install -e .
-```
-
-### Configuration
-
-Copy the environment template and fill in your values:
-
-```bash
-cp .env.example .env
-```
-
-Key configuration variables:
-
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `DB_HOST` | Database host | `localhost` |
-| `DB_PORT` | Database port | `5432` |
-| `DB_NAME` | Database name | `asset_manager` |
-| `DB_USER` | Database user | `asset_user` |
-| `DB_PASSWORD` | Database password | — |
-
-### Database Setup
-
-```bash
-# Create the database
-createdb asset_manager
-
-# Run migrations
-alembic upgrade head
-```
-
-### Verify Installation
-
-```bash
-python -m asset_manager --info
-```
-
----
-
-## 📖 Usage
-
-### Launcher Integration
-
-The launcher sets environment variables before starting a DCC application. Asset Manager reads them automatically to establish the project context:
-
-```bash
-export PROJECT_ROOT=/jobs/vfx001
-export PUBLISH_ROOT=/jobs/vfx001/publish
-export SHOW=projectA
-export SEQ=seq001
-export SHOT=shot001
-
-# Launch DCC (Houdini / Maya / Nuke)
-houdini
-```
-
-### Inside a DCC
-
-Access Asset Manager through the **Asset Manager** menu:
-
-1. After launching the DCC, an **Asset Manager** menu appears in the menu bar
-2. Click it to open the Asset Manager UI
-3. Browse, search, and import assets for the current project
-
-> If no project environment is detected, Asset Manager runs in standalone mode with configuration and connectivity options only.
-
-### CLI
-
-```bash
-# Show version
-python -m asset_manager --version
-
-# Show environment info
-python -m asset_manager --info
-
-# Specify DCC type
-python -m asset_manager --dcc houdini
-```
-
----
-
-## 📁 Project Structure
+## 项目结构 / Layout
 
 ```
 asset_manager/
-├── plan/                           # Architecture design & implementation plan
+├── main.py                  # entry: python main.py [--info|--version]
 ├── src/asset_manager/
-│   ├── config/                     # Configuration (Pydantic Settings)
-│   ├── core/                       # Core business logic
-│   │   ├── models/                 # Domain models
-│   │   └── services/               # Business services
-│   ├── dal/                        # Data Access Layer
-│   │   ├── repositories/           # Repository pattern
-│   │   └── migrations/             # Alembic database migrations
-│   ├── plugins/                    # DCC plugins
-│   │   ├── houdini/
-│   │   ├── maya/
-│   │   └── nuke/
-│   ├── ui/                         # PySide6 interface
-│   │   ├── widgets/                # Custom widgets
-│   │   ├── dialogs/                # Dialogs
-│   │   └── styles/                 # Themes
-│   └── utils/                      # Utility functions
-├── tests/                          # Tests
-│   ├── unit/
-│   ├── integration/
-│   └── fixtures/
-├── config/                         # Runtime configuration
-└── docs/                           # Documentation
+│   ├── config/              # Pydantic settings
+│   ├── core/                # models, services, import_dispatch, publish_stream
+│   ├── dal/                 # repositories, database, scripted migrations
+│   ├── plugins/             # houdini / maya / nuke
+│   └── ui/                  # widgets, dialogs, styles, qt_compat
+├── scripts/                 # migrations, record_publish CLI, DCC startup hooks
+├── docs/                    # maya.md, houdini.md
+└── tests/
 ```
 
----
-
-## 🗄️ Database Schema
-
-The core table hierarchy follows VFX industry conventions: **Show → Sequence → Shot → Asset → Version**
-
-| Table | Description |
-|-------|-------------|
-| `shows` | Project / Show |
-| `sequences` | Sequences |
-| `shots` | Shots |
-| `assets` | Assets (with JSONB metadata) |
-| `asset_versions` | Asset version history |
-
-See [`plan/asset_manager_rebuild.md`](plan/asset_manager_rebuild.md) for the full ER diagram and DDL.
-
----
-
-## 🧪 Testing
+## 测试 / Testing
 
 ```bash
-# Run all tests
-pytest
-
-# Run unit tests
-pytest tests/unit/
-
-# Run integration tests (requires database)
-pytest tests/integration/
-
-# Test with coverage
-pytest --cov=asset_manager
+./env/bin/python -m pip install -e '.[dev]'
+./env/bin/python -m pytest -q        # 148 passed
 ```
 
-### Code Quality
+## 许可 / License
 
-```bash
-# Format
-black src/ tests/
-
-# Sort imports
-isort src/ tests/
-
-# Type check
-mypy src/
-
-# Lint
-ruff check src/
-```
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please follow this process:
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feat/amazing-feature`)
-3. Commit your changes (`git commit -m 'feat: add amazing feature'`)
-4. Push to the branch (`git push origin feat/amazing-feature`)
-5. Open a Pull Request
-
-### Guidelines
-
-- Formatting: Black (line-length 88)
-- Import sorting: isort (Black profile)
-- Type checking: mypy strict mode
-- Commit messages: [Conventional Commits](https://www.conventionalcommits.org/)
-
----
-
-## ⚖️ License
-
-[MIT](LICENSE)
-
----
-
-## 🙏 Acknowledgements
-
-- Follows the VFX Reference Platform industry standards
-- Inspired by various open-source VFX pipeline systems
+MIT — see [LICENSE](LICENSE).
+MIT 许可 —— 见 [LICENSE](LICENSE)。
