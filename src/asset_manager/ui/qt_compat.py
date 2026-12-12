@@ -16,7 +16,7 @@ from __future__ import annotations
 import sys
 from typing import Any
 
-__all__ = ["QtWidgets", "QtCore", "QtGui", "QT_BINDING"]
+__all__ = ["QtWidgets", "QtCore", "QtGui", "QT_BINDING", "call_exec"]
 
 # ── Detect available binding ──
 
@@ -55,6 +55,22 @@ Qt = QtCore.Qt
 Signal = QtCore.Signal
 Slot = QtCore.Slot
 """Type-checking friendly aliases."""
+
+
+def call_exec(obj: Any, *args: Any) -> Any:
+    """Run a modal ``exec`` on either binding.
+
+    PySide6 renamed ``exec_()`` to ``exec()`` and kept no alias; PySide2 has
+    only ``exec_()``. QMenu/QDialog/QApplication all follow the same rule, so
+    one helper covers them. Measured the hard way: a context menu inside
+    Houdini raised ``'PySide2.QtWidgets.QMenu' object has no attribute 'exec'``.
+    """
+    fn = getattr(obj, "exec", None) or getattr(obj, "exec_", None)
+    if fn is None:
+        raise AttributeError(
+            f"{type(obj).__name__} has neither exec() nor exec_()"
+        )
+    return fn(*args)
 
 
 def dump_binding_info() -> None:
