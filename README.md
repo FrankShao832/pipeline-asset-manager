@@ -48,15 +48,19 @@ If the probe fails, the window still opens — over mock data — and says so wi
 
 | Host | How it runs | Setup |
 |:--|:--|:--|
-| **Maya 2026** | in-process, PySide6; `userSetup.py` registers the **Asset Manager** menu | [`docs/maya.md`](docs/maya.md) |
-| **Houdini 20.5** | in-process, PySide2 (no subprocess — the host only exists in this process); menu entry lives in the pipeline repo | [`docs/houdini.md`](docs/houdini.md) |
+| **Maya 2026** | in-process, PySide6; `userSetup.py` registers the **Asset Manager** menu | `scripts/maya/userSetup.py` |
+| **Houdini 20.5** | in-process, PySide2 (no subprocess — the host only exists in this process); menu entry lives in the pipeline repo | menu entry, pipeline repo |
 | **Nuke** | catalog writes go through the external `scripts/record_publish.py` CLI; Nuke's interpreter has no sqlalchemy | `scripts/record_publish.py --help` |
 
 | 宿主 | 运行方式 | 安装 |
 |:--|:--|:--|
-| **Maya 2026** | 进程内，PySide6；`userSetup.py` 注册 **Asset Manager** 菜单 | [`docs/maya.md`](docs/maya.md) |
-| **Houdini 20.5** | 进程内，PySide2（不拉子进程——宿主只存在于本进程）；菜单入口在管线仓 | [`docs/houdini.md`](docs/houdini.md) |
+| **Maya 2026** | 进程内，PySide6；`userSetup.py` 注册 **Asset Manager** 菜单 | `scripts/maya/userSetup.py` |
+| **Houdini 20.5** | 进程内，PySide2（不拉子进程——宿主只存在于本进程）；菜单入口在管线仓 | 菜单入口，管线仓 |
 | **Nuke** | 写库走外部 `scripts/record_publish.py` CLI；Nuke 解释器没有 sqlalchemy | `scripts/record_publish.py --help` |
+
+Both hosts ship their own Python without sqlalchemy or psycopg2. Install `sqlalchemy>=2.0,<2.1` and `psycopg2-binary` into the host's **user** site-packages (Maya: `~/Library/Preferences/Autodesk/maya/<ver>/scripts/site-packages`; Houdini: `$HOUDINI_USER_PREF_DIR/scripts/site-packages`). `dal/database.py` puts those two directories on `sys.path` as a fallback, and the window says `MOCK DATA — <reason>` when the database still cannot be reached.
+
+两个宿主都自带 Python，里面没有 sqlalchemy 也没有 psycopg2。把 `sqlalchemy>=2.0,<2.1` 与 `psycopg2-binary` 装进宿主的**用户** site-packages（Maya：`~/Library/Preferences/Autodesk/maya/<ver>/scripts/site-packages`；Houdini：`$HOUDINI_USER_PREF_DIR/scripts/site-packages`）。`dal/database.py` 会把这两个目录兜底加进 `sys.path`；仍连不上库时窗口显示 `MOCK DATA — <原因>`。
 
 Inside a host the window title carries `— hosted in maya` / `— hosted in houdini`, and right-clicking an asset imports it into the current scene (Maya: USD Import; Houdini: a `/stage` LOP referencing the published USD).
 
@@ -119,7 +123,6 @@ asset_manager/
 │   ├── plugins/             # houdini / maya / nuke
 │   └── ui/                  # widgets, dialogs, styles, qt_compat
 ├── scripts/                 # migrations, record_publish CLI, DCC startup hooks
-├── docs/                    # maya.md, houdini.md
 └── tests/
 ```
 

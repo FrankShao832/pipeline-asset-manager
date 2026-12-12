@@ -29,7 +29,7 @@ silently falls back to mock data. Install them next to this file:
 
 ``_add_dcc_site_packages()`` below puts that directory on ``sys.path``. Pin
 ``<2.1``: SQLAlchemy 2.1 made ``postgresql://`` mean psycopg **v3**, and a
-missing psycopg also shows up as mock data. See ``docs/maya.md``.
+missing psycopg also shows up as mock data.
 
 Rules this file obeys
 ---------------------

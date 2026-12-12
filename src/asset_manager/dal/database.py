@@ -188,7 +188,7 @@ def is_db_available() -> bool:
     if not _ensure_sqlalchemy():
         LAST_UNAVAILABLE_REASON = (
             "sqlalchemy is not installed in this Python — "
-            "see docs/maya.md (DCC site-packages)"
+            "install it into the DCC's user site-packages"
         )
         return False
 

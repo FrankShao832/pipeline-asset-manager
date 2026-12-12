@@ -116,9 +116,8 @@ STATUS_LABELS = {
 }
 
 # Canonical department vocabulary — the display order used by every sort.
-# Mirrors `pipeline_hatch/config/dcc.yaml:pipeline.departments`; the rationale
-# lives in `pipeline_hatch/docs/VOCABULARY.md` (department = data axis,
-# DCC = run axis). Keep this list identical to the launcher's, or the same
+# Mirrors `pipeline_hatch/config/dcc.yaml:pipeline.departments`
+# (department = data axis, DCC = run axis). Keep this list identical to the launcher's, or the same
 # shot sorts differently in two tools.
 CANONICAL_DEPARTMENTS: tuple[str, ...] = (
     "model",
