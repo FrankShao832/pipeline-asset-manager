@@ -38,7 +38,8 @@ def test_missing_sqlalchemy_reason_points_at_the_fix(monkeypatch):
     monkeypatch.setattr(database, "LAST_UNAVAILABLE_REASON", None)
 
     assert database.is_db_available() is False
-    assert "docs/maya.md" in database.LAST_UNAVAILABLE_REASON
+    # The reason must name the fix, not just the failure.
+    assert "user site-packages" in database.LAST_UNAVAILABLE_REASON
 
 
 def test_available_clears_the_reason(monkeypatch):
