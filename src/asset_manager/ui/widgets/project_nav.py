@@ -116,10 +116,11 @@ class ProjectNavWidget(QtWidgets.QWidget):
         breadcrumb.addWidget(sep_label)
         breadcrumb.addWidget(self.seq_combo, stretch=1)
 
-        # Refresh — re-query shows from the DB (new shows appear after a publish)
+        # Refresh — re-query shows / sequences / shots and re-load the assets
+        # of the shot that is currently selected.
         self.refresh_btn = QtWidgets.QPushButton("\u27f3")
         self.refresh_btn.setFixedSize(26, 26)
-        self.refresh_btn.setToolTip("Refresh shows / sequences from database")
+        self.refresh_btn.setToolTip("Refresh shows / sequences / shots and assets")
         self.refresh_btn.setStyleSheet(Styles.combo_box())
         breadcrumb.addWidget(self.refresh_btn)
 
@@ -316,13 +317,39 @@ class ProjectNavWidget(QtWidgets.QWidget):
     # ── Public API ────────────────────────────────────────────
 
     def reload(self) -> None:
-        """Re-query shows from the DB (e.g. after a new publish created a show)."""
-        prev_show = self.show_combo.currentText()
+        """Re-query shows / sequences / shots, keeping the current context.
+
+        Refreshing used to repopulate only the show combo. A publish that added
+        an asset to the *current* shot therefore left the browser showing stale
+        rows — measured: the ⟳ button produced zero ``get_assets`` calls and
+        also cleared the shot selection. The missing piece is re-emitting
+        ``shot_selected`` for the same shot, which is what makes the asset
+        table re-query itself.
+
+        If the shot disappeared from the database, fall back to the first shot
+        instead of leaving rows that point at a shot nobody can see.
+        """
+        prev_show, prev_seq, prev_shot = self.current_context()
+        prev_search = self.search_input.text()
+
         self._populate_shows()  # repopulates and auto-selects the first show
+
         if prev_show:
             idx = self.show_combo.findText(prev_show)
             if idx >= 0:
                 self.show_combo.setCurrentIndex(idx)
+        if prev_seq:
+            idx = self.seq_combo.findText(prev_seq)
+            if idx >= 0:
+                self.seq_combo.setCurrentIndex(idx)
+
+        # Restore the filter before re-selecting: the shot may only be visible
+        # under the same search text the user left in place.
+        if prev_search:
+            self.search_input.setText(prev_search)
+
+        if prev_shot and not self.select_shot(prev_shot):
+            self.select_first_shot()
 
     def select_show(self, show: str) -> bool:
         idx = self.show_combo.findText(show)
