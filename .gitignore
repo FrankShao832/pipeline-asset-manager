@@ -178,9 +178,9 @@ src/asset_manager/dal/migrations/versions/__pycache__/
 *.pgpass
 pg_service.conf
 
-# pg_dump safety copies taken before schema migrations (plan/ holds notes,
-# not 30KB of data dumps)
-plan/*.sql
+# Process material stays local: pg_dump safety copies and working notes
+# 过程物料只在本地：迁移前的 pg_dump 与工作笔记都不入库
+/plan/
 
 # -----------------------------------------------------------------------------
 # VFX / DCC - Specific
